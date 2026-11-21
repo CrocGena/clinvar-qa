@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: clinvar
+      POSTGRES_USER: clinvar_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d  # runs 001_schema.sql, 002_views.sql, 003_roles.sql in order on first start
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinvar_admin -d clinvar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://clinvar_admin:${POSTGRES_PASSWORD:-changeme}@db:5432/clinvar
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    volumes:
+      - ./data:/app/data
+      - ./eval:/app/eval
+      - ./config:/app/config
+    command: ["python", "-m", "clinvar_qa.cli", "--help"]  # override at runtime
+
+volumes:
+  postgres_data:

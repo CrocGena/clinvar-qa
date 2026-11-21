@@ -1,0 +1,68 @@
+# clinvar-qa configuration
+# All values can be overridden by environment variables (see .env.example).
+
+data:
+  raw_dir: data/raw
+  interim_dir: data/interim
+  source_url: https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/variant_summary.txt.gz
+  assembly_filter: GRCh38       # only rows with this assembly value are loaded
+  checksum_file: data/raw/variant_summary.sha256
+
+database:
+  url: ${DATABASE_URL}
+  url_readonly: ${DATABASE_URL_READONLY}
+  schema: public
+  variants_table: variants
+  etl_runs_table: etl_runs
+  query_log_table: query_log
+
+ingest:
+  batch_size: 50000             # rows per COPY batch
+  null_sentinel: "-"            # raw value treated as NULL
+
+validation:
+  allowed_chromosomes:
+    - "1"
+    - "2"
+    - "3"
+    - "4"
+    - "5"
+    - "6"
+    - "7"
+    - "8"
+    - "9"
+    - "10"
+    - "11"
+    - "12"
+    - "13"
+    - "14"
+    - "15"
+    - "16"
+    - "17"
+    - "18"
+    - "19"
+    - "20"
+    - "21"
+    - "22"
+    - "X"
+    - "Y"
+    - "MT"
+  allowed_clin_sig_simple: [-1, 0, 1]
+  allowed_assemblies: [GRCh37, GRCh38]
+
+qa:
+  model_name: google/gemma3:4b   # Ollama model tag; change to swap the LLM (see ADR-003)
+  ollama_host: ${OLLAMA_HOST:-http://localhost:11434}
+  allowed_views:
+    - variants_grch38
+    - gene_summary
+    - significance_summary
+    - chromosome_summary
+  max_rows: 500                  # injected LIMIT if query has none
+  statement_timeout_ms: 5000     # PostgreSQL statement_timeout per QA connection
+  system_prompt_path: src/clinvar_qa/qa/prompts.py
+
+eval:
+  questions_file: eval/questions.yaml
+  results_dir: eval/results
+  model_name: google/gemma3:4b   # can differ from qa.model_name during eval runs
