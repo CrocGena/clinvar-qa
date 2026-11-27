@@ -1,42 +1,38 @@
-import psycopg
 import polars as pl
+import psycopg
+from clinvar_qa.config import DB_URL, SHA256, SOURCE_URL
 
-DB_URL = "postgresql://clinvar_admin:changeme@localhost:5432/clinvar"
+def record_etl_run(conn,row_count:int)->int:
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO etl_runs (source_url, file_sha256, downloaded_at, row_count)
+            VALUES (%s, %s, NOW(), %s)
+            RETURNING run_id;
+            """,
+            (SOURCE_URL, SHA256, row_count),
+        )
+        return cursor.fetchone()[0]
+   
 
 
-def load_to_postgres(df: pl.DataFrame):
-
-    # Open the connection
-    conn = psycopg.connect(DB_URL)
-
-    # Record this run in etl_runs and get the run_id
-    cur = conn.execute(
-        """
-        INSERT INTO etl_runs (source_url, file_sha256, downloaded_at, row_count)
-        VALUES (%s, %s, NOW(), %s)
-        RETURNING run_id;
-        """,
-        ("variant_summary.txt.gz", "dcaceeef33ac", len(df)),
-    )
-    run_id = cur.fetchone()[0]
-
-    # Add the run_id number to each row in our DataFrame
-    df = df.with_columns(pl.lit(run_id).alias("etl_run_id"))
-
-    # Write the rows into the variants table using a normal for-loop
+def bulk_copy_variants(conn, df: pl.DataFrame) -> None:
     with conn.cursor() as cur:
-         # Empty previous data so we can reload freshly without duplicate key errors
         cur.execute("TRUNCATE TABLE variants CASCADE;")
         columns = ", ".join(df.columns)
         with cur.copy(f"COPY variants ({columns}) FROM STDIN") as copy:
             for row in df.iter_rows():
                 copy.write_row(row)
 
-    # Save changes and close
-    conn.commit()
-    conn.close()
 
-    print(f"Successfully loaded {len(df)} rows into PostgreSQL.")
+def load_to_postgres(df: pl.DataFrame) -> None:
+    with psycopg.connect(DB_URL) as conn:
+        run_id=record_etl_run(conn,len(df))
+        df= df.with_columns(pl.lit(run_id).alias("etl_run_id"))
+        bulk_copy_variants(conn, df)
+        
+    print(f"Loaded {len(df)} rows (run_id={run_id})")
+
 
 
 
