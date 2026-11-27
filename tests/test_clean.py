@@ -1,4 +1,5 @@
 import polars as pl
+
 from clinvar_qa.clean import clean_variants
 
 FIXTURE_PATH = "tests/fixtures/sample_variants.tsv"

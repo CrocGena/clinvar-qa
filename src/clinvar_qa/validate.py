@@ -1,9 +1,10 @@
 import polars as pl
-# 1. Allowed chromosomes in human genome (1 to 22, X, Y, MT)
+
+# Allowed chromosomes in human genome (1 to 22, X, Y, MT)
 
 ALLOWED_CHROMOSOMES={str(x) for x in range (1,23)} | {"X","Y","MT"}
 
-# 2. ClinVar simple clinical significance codes (-1, 0, 1)
+# ClinVar simple clinical significance codes (-1, 0, 1)
 
 ALLOWED_CLIN_SIG_SIMPLE= {-1,0,1}
 
@@ -19,7 +20,7 @@ def validate_coordinates(df: pl.DataFrame) -> pl.DataFrame:
 
     
 def validate_chromosomes(df: pl.DataFrame) -> pl.DataFrame:
-    """Finds rows where the chromosome is not a valid human chromosome name.(conver into text chromosome before doing check)"""
+    """Finds rows where the chromosome is not a valid human chromosome name."""
     invalid_rows=df.filter(
         ~pl.col("Chromosome").cast(pl.String).is_in(ALLOWED_CHROMOSOMES)
     )

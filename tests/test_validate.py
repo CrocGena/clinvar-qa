@@ -1,10 +1,9 @@
-import polars as pl 
+import polars as pl
 
 from clinvar_qa.validate import (
-    validate_coordinates,
     validate_chromosomes,
     validate_clin_sig_simple,
-    validate_dataset,
+    validate_coordinates,
 )
 
 FIXTURE_PATH="tests/fixtures/sample_variants.tsv"
@@ -39,3 +38,5 @@ def test_catches_impossible_coordinates():
         })
     bad_rows=validate_coordinates(fake_bad_data)
     assert len(bad_rows)==1
+
+
