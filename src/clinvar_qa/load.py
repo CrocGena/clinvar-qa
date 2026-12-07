@@ -1,6 +1,8 @@
 import polars as pl
 import psycopg
+
 from clinvar_qa.config import DB_URL, SHA256, SOURCE_URL
+
 
 def record_etl_run(conn,row_count:int)->int:
     with conn.cursor() as cursor:

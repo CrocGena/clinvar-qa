@@ -17,7 +17,7 @@ dependencies = [
 
     # Database
     "psycopg[binary,pool]==3.2.3",  # PostgreSQL driver with connection pooling
-    "sqlparse==0.5.3",           # SQL AST parsing for the query safety guard
+    "sqlparse==0.6.1",           # SQL AST parsing for the query safety guard
 
     # Configuration
     "pydantic-settings==2.7.0",  # typed settings loaded from settings.yaml + .env
