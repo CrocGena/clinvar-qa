@@ -1,3 +1,10 @@
+"""Configure the ClinVar loader and the source metadata it records.
+
+The source URL comes from config/settings.yaml. DATABASE_URL points to the
+database the loader writes to, and FILE_SHA256 supplies the source checksum
+recorded for the import run.
+"""
+
 import os
 import pathlib
 
