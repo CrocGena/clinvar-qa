@@ -1,4 +1,4 @@
-"""Configure the ClinVar loader and the source metadata it records.
+"""Load settings for the ClinVar loader and query runner.
 
 The source URL comes from config/settings.yaml. DATABASE_URL points to the
 database the loader writes to, and FILE_SHA256 supplies the source checksum
@@ -24,3 +24,7 @@ SHA256 = os.getenv(
     "FILE_SHA256",
     "dcaceeef53664d137d1166da43685d46e1c5684269fc3217016c1c07607b33ac",
 )
+
+QA_ALLOWED_VIEWS = tuple(_cfg["qa"]["allowed_views"])
+QA_MAX_ROWS = _cfg["qa"]["max_rows"]
+QA_STATEMENT_TIMEOUT_MS = _cfg["qa"]["statement_timeout_ms"]
