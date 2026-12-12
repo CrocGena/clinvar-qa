@@ -52,8 +52,8 @@ def record_etl_run(conn, row_count: int, file_sha256: str) -> int:
     with conn.cursor() as cursor:
         cursor.execute(
             """
-            INSERT INTO etl_runs (source_url, file_sha256, downloaded_at, row_count)
-            VALUES (%s, %s, NOW(), %s)
+            INSERT INTO etl_runs (source_url, file_sha256, row_count)
+            VALUES (%s, %s, %s)
             RETURNING run_id;
             """,
             (SOURCE_URL, file_sha256, row_count),
@@ -157,9 +157,9 @@ def publish_release(
             counts.grch38_rows, counts.rejected_rows, counts.duplicate_rows,
         ),
     ).fetchone()
-    if run is None:
-        raise RuntimeError("The new ETL run did not return an ID.")
-    run_id = int(run[0])
+    run_id = run[0] if run is not None else None
+    if not isinstance(run_id, int):
+        raise RuntimeError("The new ETL run did not return an integer ID.")
     inserted = conn.execute(
         sql.SQL("""
             INSERT INTO public.variants ({columns}, etl_run_id)

@@ -2,7 +2,7 @@
 
 import os
 
-from httpx import RequestError
+from httpx import ReadTimeout, RequestError, Timeout
 from ollama import Client, ResponseError
 from pydantic import BaseModel, ValidationError
 
@@ -21,7 +21,7 @@ class SQLResponse(BaseModel):
 def generate_sql(question: str) -> str:
     """Ask Ollama for a SQL candidate to pass to the query runner."""
     host = os.getenv("OLLAMA_HOST") or QA_OLLAMA_HOST
-    client = Client(host=host, timeout=120.0)
+    client = Client(host=host, timeout=Timeout(240.0, connect=5.0))
     try:
         response = client.chat(
             model=QA_MODEL_NAME,
@@ -33,6 +33,8 @@ def generate_sql(question: str) -> str:
             options={"temperature": 0},
         )
         sql = SQLResponse.model_validate_json(response.message.content or "").sql
+    except ReadTimeout as error:
+        raise SQLGenerationError("Ollama timed out while generating SQL. Try again.") from error
     except (ConnectionError, RequestError) as error:
         message = "Could not reach Ollama. Start Ollama and check OLLAMA_HOST."
         raise SQLGenerationError(message) from error

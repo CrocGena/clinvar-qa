@@ -43,7 +43,8 @@ python -m clinvar_qa.load --verify data/raw/variant_summary.txt.gz --sha256 '<ex
 
 ## Load a verified ClinVar release
 
-For a database created before release ingestion, apply the schema update once.
+For a database created before release ingestion, apply the schema update once
+before loading the sample or a release.
 
 ```bash
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar \
@@ -68,6 +69,9 @@ for each Variation ID. Use a fixture database for the sample evaluation below.
 [Full-release trial results](data/README.md#full-release-trial)
 
 ## Tests and evaluation
+
+Use the project terminal where you exported `DATABASE_URL_READONLY` in the
+sample setup. The first model response may take longer while Ollama loads Gemma.
 
 ```bash
 CLINVAR_TEST_DATABASE_URL=postgresql://clinvar_admin:changeme@127.0.0.1:5432/clinvar \

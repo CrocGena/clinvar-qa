@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS etl_runs (
     run_id          SERIAL PRIMARY KEY,
     source_url      TEXT NOT NULL,
     file_sha256     TEXT NOT NULL,
-    downloaded_at   TIMESTAMPTZ NOT NULL,
+    downloaded_at   TIMESTAMPTZ,
     loaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     row_count       INTEGER NOT NULL
 );

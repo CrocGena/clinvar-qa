@@ -91,6 +91,15 @@ def release_database(monkeypatch):
             admin.execute(sql.SQL("DROP DATABASE {}").format(database))
 
 
+def test_sample_run_records_load_time_and_unknown_download_time(release_database):
+    with psycopg.connect(release_database) as conn:
+        run = conn.execute(
+            "SELECT downloaded_at, loaded_at IS NOT NULL, row_count FROM etl_runs"
+        ).fetchone()
+
+    assert run == (None, True, 25)
+
+
 def test_load_release_streams_grch38_and_publishes_counts(release_database, tmp_path):
     sample = load.SAMPLE_PATH.read_text(encoding="utf-8").splitlines()
     header = sample[0].split("\t")

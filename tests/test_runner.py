@@ -25,7 +25,9 @@ def test_runner_rejects_base_table_before_connecting(monkeypatch):
         run_query("SELECT COUNT(*) FROM variants")
 
 
-@pytest.mark.parametrize("database_url", ["", "postgresql://clinvar_admin@localhost/clinvar"])
+@pytest.mark.parametrize(
+    "database_url", ["", "invalid connection string", "postgresql://clinvar_admin@localhost/clinvar"]
+)
 def test_runner_requires_a_read_only_connection(monkeypatch, database_url):
     monkeypatch.setenv("DATABASE_URL_READONLY", database_url)
 

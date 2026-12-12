@@ -17,13 +17,23 @@ class QueryResult:
     rows: list[TupleRow]
 
 
+def get_readonly_database_url() -> str:
+    """Read and validate the connection setting used for QA."""
+    database_url = os.getenv("DATABASE_URL_READONLY", "")
+    message = "Set DATABASE_URL_READONLY to a connection for clinvar_readonly."
+    try:
+        username = conninfo_to_dict(database_url).get("user")
+    except psycopg.ProgrammingError as error:
+        raise ValueError(message) from error
+    if username != "clinvar_readonly":
+        raise ValueError(message)
+    return database_url
+
+
 def run_query(query: str) -> QueryResult:
     """Return column names and at most the configured number of rows."""
     sql = validate_and_limit(query, allowed_views=QA_ALLOWED_VIEWS, max_rows=QA_MAX_ROWS)
-
-    database_url = os.getenv("DATABASE_URL_READONLY")
-    if not database_url or conninfo_to_dict(database_url).get("user") != "clinvar_readonly":
-        raise ValueError("Set DATABASE_URL_READONLY to a connection for clinvar_readonly.")
+    database_url = get_readonly_database_url()
     if type(QA_STATEMENT_TIMEOUT_MS) is not int or QA_STATEMENT_TIMEOUT_MS <= 0:
         raise ValueError("qa.statement_timeout_ms must be a positive integer.")
 

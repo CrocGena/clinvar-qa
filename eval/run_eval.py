@@ -1,14 +1,22 @@
 """Compare live Ollama answers with known results from the sample fixture."""
 
+import sys
+
 import psycopg
 import yaml
 
 from clinvar_qa.config import EVAL_QUESTIONS_PATH, QA_MODEL_NAME
-from clinvar_qa.qa.runner import run_query
+from clinvar_qa.qa.runner import get_readonly_database_url, run_query
 from clinvar_qa.qa.text_to_sql import generate_sql
 
 
 def main() -> int:
+    try:
+        get_readonly_database_url()
+    except ValueError as error:
+        print(f"Evaluation setup failed. {error}", file=sys.stderr)
+        return 1
+
     cases = yaml.safe_load(EVAL_QUESTIONS_PATH.read_text(encoding="utf-8"))
     passed = 0
     print(f"Model: {QA_MODEL_NAME}", flush=True)

@@ -1,6 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
+from httpx import ReadTimeout
 from ollama import ChatResponse, Client, Message
 from typer.testing import CliRunner
 
@@ -47,6 +48,22 @@ def test_ask_stops_before_querying_when_ollama_has_no_sql(monkeypatch, ollama_cl
 
     assert result.exit_code == 1, result.output
     run_query.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (ReadTimeout("slow response"), "Ollama timed out while generating SQL"),
+        (ConnectionError("connection refused"), "Could not reach Ollama"),
+    ],
+)
+def test_ask_distinguishes_ollama_timeout_from_connection_error(ollama_client, error, message):
+    ollama_client.chat.side_effect = error
+
+    result = CliRunner().invoke(cli.app, ["ask", QUESTION])
+
+    assert result.exit_code == 1, result.output
+    assert message in result.output
 
 
 def test_ask_rejects_sql_using_a_base_table(monkeypatch, ollama_client):
