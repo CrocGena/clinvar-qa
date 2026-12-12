@@ -32,10 +32,46 @@ The CLI displays the generated SQL followed by the result. The sample contains
 and default Ollama URL are configured in [settings.yaml](config/settings.yaml).
 Set `OLLAMA_HOST` if Ollama is running at a different address.
 
+## Verify a local ClinVar release
+
+Use the expected SHA-256 from a trusted source for the exact compressed file.
+The command checks the file and prints the verified digest.
+
+```bash
+python -m clinvar_qa.load --verify data/raw/variant_summary.txt.gz --sha256 '<expected-sha256>'
+```
+
+## Load a verified ClinVar release
+
+For a database created before release ingestion, apply the schema update once.
+
+```bash
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar \
+  < sql/004_release_ingest.sql
+```
+
+Run the import against the database you want to update. The loader verifies
+the compressed file, streams GRCh38 rows into a temporary staging table, and
+publishes the new rows and their ETL record in one transaction.
+
+```bash
+python -m clinvar_qa.load \
+  --load-release data/raw/variant_summary.txt.gz \
+  --sha256 '<expected-sha256>' \
+  --release-id snapshot-2026-11-21 \
+  --source-url https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/variant_summary.txt.gz
+```
+
+The import reports source rows, GRCh38 rows, rows rejected by validation, and
+duplicate Variation IDs. It retains the first valid placement in source order
+for each Variation ID. Use a fixture database for the sample evaluation below.
+[Full-release trial results](data/README.md#full-release-trial)
+
 ## Tests and evaluation
 
 ```bash
-CLINVAR_TEST_DATABASE_URL_READONLY="$DATABASE_URL_READONLY" make test
+CLINVAR_TEST_DATABASE_URL=postgresql://clinvar_admin:changeme@127.0.0.1:5432/clinvar \
+  CLINVAR_TEST_DATABASE_URL_READONLY="$DATABASE_URL_READONLY" make test
 python eval/run_eval.py
 ```
 
@@ -46,6 +82,7 @@ results, and exits with an error if any answer differs.
 
 The December 12, 2026 run passed all five fixture questions with `gemma3:4b`
 on Ollama 0.40.21 and PostgreSQL 16.16. The automated suite passed 27 tests.
+[Live evaluation output](eval/results/2026-12-12-gemma3-4b.txt)
 
 See the [data dictionary](docs/data_dictionary.md) and
 [architecture decisions](docs/decisions.md) for the schema, provenance, and

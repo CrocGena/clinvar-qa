@@ -1,0 +1,7 @@
+Model: gemma3:4b
+PASS chromosome_7_count: [[2]]
+PASS total_variants: [[25]]
+PASS hfe_count: [[11]]
+PASS distinct_genes: [[7]]
+PASS largest_chromosome_group: [['6']]
+5/5 fixture questions passed

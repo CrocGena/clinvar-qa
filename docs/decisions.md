@@ -7,18 +7,18 @@ This file is the source of truth for interview and code-review questions.
 
 ## ADR-001 · Filter to GRCh38 only
 
-**Decision:** Keep only rows where `Assembly = GRCh38`. Drop all `GRCh37` rows
-before loading into PostgreSQL.
+**Decision** Keep rows where `Assembly = GRCh38`. For each `VariationID`, use
+the first valid placement in source order.
 
-**Context:** ClinVar's `variant_summary.txt.gz` reports each variant twice — once
-for GRCh37 and once for GRCh38 — with the same `VariationID` in both rows but
-different chromosomal coordinates. If both rows are loaded, every aggregate query
-(counts, percentages, TOP-N gene rankings) produces double the real number.
+**Context** ClinVar can report a `VariationID` on multiple assemblies and at
+multiple placements within one assembly. Keeping one placement gives the
+project a consistent coordinate system and one row per variant for counts.
 
 **Consequences:**
-- `VariationID` is unique within the loaded table, which makes it a safe primary key.
-- GRCh37 coordinates are not lost: they remain in the raw file and can be
-  recovered from the original source URL recorded in `data/README.md`.
+- `VariationID` is unique within the loaded table. The ETL run records how many
+  otherwise valid rows shared a Variation ID.
+- GRCh37 coordinates and alternate GRCh38 placements remain in the raw file
+  identified in [the data provenance notes](../data/README.md).
 - Any downstream genomic coordinate query operates on a single, consistent build.
 
 **Alternatives rejected:**
@@ -91,26 +91,17 @@ are needed.
 
 ---
 
-## ADR-004 · Streaming ingest with `polars`, not `pandas`
+## ADR-004 · Stream TSV batches and clean them with Polars
 
-**Decision:** Parse and filter `variant_summary.txt.gz` using `polars` lazy
-evaluation (streaming mode) rather than `pandas`.
+The release loader reads the compressed file incrementally and resolves the
+required columns from the TSV header. It filters to GRCh38 while reading and
+reuses the Polars validators and cleaner on each batch. The batch size controls
+how many source rows the Python loader processes at once.
 
-**Context:** The uncompressed file is approximately 1.5 GB. Loading it fully into
-a `pandas` DataFrame requires 3–4× the file size in memory due to object dtype
-overhead — roughly 5–6 GB — which may OOM on a standard developer machine.
-
-**Consequences:**
-- `polars` lazy + streaming processes the file in chunks; peak memory stays
-  below 1 GB regardless of file size.
-- Column names are read from the header row (not positional), so new columns
-  appended by NCBI in future releases are ignored automatically.
-- `polars` expressions are easier to unit-test than `pandas` apply chains.
-
-**Alternatives rejected:**
-- *`pandas` with `chunksize`*: works but the API for streaming is awkward and
-  dtype inference is unreliable on mixed-type columns.
-- *`dask`*: adds a large dependency for a one-shot ETL task.
+The loader uses PostgreSQL `COPY` to stage cleaned batches in a temporary
+table. PostgreSQL removes duplicate Variation IDs after staging, so the Python
+loader can process repeated IDs across batches without tracking every ID in
+memory.
 
 ---
 
@@ -169,25 +160,16 @@ sufficient for reproducibility but insufficient for data lineage audits. If the
 ClinVar file is re-downloaded and re-ingested, it must be possible to identify
 which database rows came from which run.
 
-**Schema:**
-```sql
-CREATE TABLE etl_runs (
-    run_id        SERIAL PRIMARY KEY,
-    source_url    TEXT        NOT NULL,
-    file_sha256   TEXT        NOT NULL,
-    downloaded_at TIMESTAMPTZ NOT NULL,
-    loaded_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    row_count     INTEGER     NOT NULL
-);
-```
+The [initial schema](../sql/001_schema.sql) tracks each load. The
+[release migration](../sql/004_release_ingest.sql) adds the release identifier
+and counts for the source, GRCh38, rejected, and duplicate rows. `loaded_at`
+records the database import time. A local release file can have an unknown
+`downloaded_at` value.
 
 **Consequences:**
-- Each re-ingest is a full truncate-and-reload, not an upsert. The `run_id`
-  increments with each load.
-- The query log references `etl_run_id` so it is always clear which version of
-  the data a query was run against.
-- This is the minimum viable lineage model expected by the Prague data steward
-  role description.
+- The loader commits the release's `etl_runs` record and live rows in one
+  transaction. On publication failure, PostgreSQL restores the previous rows.
+- Query logging can use `etl_run_id` to associate an answer with its release.
 
 ---
 

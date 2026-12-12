@@ -8,34 +8,30 @@ ALLOWED_CHROMOSOMES={str(x) for x in range (1,23)} | {"X","Y","MT"}
 
 ALLOWED_CLIN_SIG_SIMPLE= {-1,0,1}
 
+INVALID_COORDINATES = (pl.col("Stop") < pl.col("Start")) | (pl.col("Start") <= 0)
+INVALID_CHROMOSOME = ~pl.col("Chromosome").cast(pl.String).is_in(ALLOWED_CHROMOSOMES)
+INVALID_SIGNIFICANCE = ~pl.col("ClinSigSimple").is_in(ALLOWED_CLIN_SIG_SIMPLE)
+
+
 def validate_coordinates(df: pl.DataFrame) -> pl.DataFrame:
-    """  Finds rows where coordinates are biologically impossible."""
-
-    invalid_rows=df.filter(
-
-        (pl.col("Stop")<pl.col("Start")) | (pl.col("Start")<=0)
-    )
-    return invalid_rows
+    """Find rows with coordinates outside the accepted range."""
+    return df.filter(INVALID_COORDINATES)
 
 
-    
 def validate_chromosomes(df: pl.DataFrame) -> pl.DataFrame:
-    """Finds rows where the chromosome is not a valid human chromosome name."""
-    invalid_rows=df.filter(
-        ~pl.col("Chromosome").cast(pl.String).is_in(ALLOWED_CHROMOSOMES)
-    )
-
-    return invalid_rows
+    """Find rows outside the set of supported chromosomes."""
+    return df.filter(INVALID_CHROMOSOME)
 
 
 def validate_clin_sig_simple(df: pl.DataFrame) -> pl.DataFrame:
+    """Find rows with an unsupported ClinSigSimple code."""
+    return df.filter(INVALID_SIGNIFICANCE)
 
-    """ Finds rows where ClinSimple is not in {-1,0,1}."""
-    invalid_rows=df.filter(
-        ~pl.col("ClinSigSimple").is_in(ALLOWED_CLIN_SIG_SIMPLE)
 
-    )
-    return invalid_rows
+def filter_valid_variants(df: pl.DataFrame) -> pl.DataFrame:
+    """Keep rows with complete coordinates, chromosomes, and significance codes."""
+    invalid = pl.any_horizontal(INVALID_COORDINATES, INVALID_CHROMOSOME, INVALID_SIGNIFICANCE)
+    return df.filter(~invalid.fill_null(True))
 
 
 def validate_dataset(df: pl.DataFrame)-> dict[str,int]:
