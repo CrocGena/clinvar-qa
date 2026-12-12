@@ -1,0 +1,19 @@
+- id: chromosome_7_count
+  question: How many GRCh38 variants are on chromosome 7?
+  expected_rows: [[2]]
+
+- id: total_variants
+  question: How many GRCh38 variants are loaded?
+  expected_rows: [[25]]
+
+- id: hfe_count
+  question: How many variants are associated with the HFE gene?
+  expected_rows: [[11]]
+
+- id: distinct_genes
+  question: How many distinct gene symbols appear among the GRCh38 variants?
+  expected_rows: [[7]]
+
+- id: largest_chromosome_group
+  question: Which chromosome has the most loaded variants? Return only the chromosome.
+  expected_rows: [['6']]

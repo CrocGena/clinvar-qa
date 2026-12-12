@@ -52,7 +52,7 @@ Optum, CRG and Novo Nordisk. It also needs a database role system
 
 ---
 
-## ADR-003 · LLM — Ollama with `google/gemma-3-4b-it`
+## ADR-003 · LLM — Ollama with `gemma3:4b`
 
 **Decision:** Run `google/gemma-3-4b-it` locally via Ollama for the text-to-SQL
 layer.
@@ -68,14 +68,11 @@ questions reliably.
 - Fits in ~6 GB RAM quantised, leaving headroom on a 16 GB machine.
 - Instruction-tuned variant responds well to structured system prompts that
   include a schema context, which is the standard text-to-SQL pattern.
-- The model family is actively maintained and versioned, so the exact
-  `ollama pull google/gemma3:4b` command is reproducible.
+- The model is available in Ollama with `ollama pull gemma3:4b`.
 
-**CI strategy:** The eval suite (`eval/run_eval.py`) commits its results JSON
-to `eval/results/`. CI runs the unit and validation tests (Steps 4–6) with
-`pytest` and the sample fixture — no model inference in CI. The eval is run
-locally and results are version-controlled. This follows the standard pattern
-for ML evaluation reproducibility.
+**CI strategy:** CI runs `pytest` against the sample fixture and tests CLI
+behavior with a stubbed Ollama response. Run `python eval/run_eval.py` locally
+to compare live model answers with the expected fixture results.
 
 **Alternatives rejected:**
 - *OpenAI / Anthropic API*: costs money in CI, results vary with model updates,

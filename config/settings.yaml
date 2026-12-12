@@ -51,8 +51,8 @@ validation:
   allowed_assemblies: [GRCh37, GRCh38]
 
 qa:
-  model_name: google/gemma3:4b   # Ollama model tag; change to swap the LLM (see ADR-003)
-  ollama_host: ${OLLAMA_HOST:-http://localhost:11434}
+  model_name: gemma3:4b
+  ollama_host: http://localhost:11434  # override with OLLAMA_HOST
   allowed_views:
     - variants_grch38
     - gene_summary
@@ -65,4 +65,3 @@ qa:
 eval:
   questions_file: eval/questions.yaml
   results_dir: eval/results
-  model_name: google/gemma3:4b   # can differ from qa.model_name during eval runs

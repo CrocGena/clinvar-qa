@@ -7,12 +7,12 @@ services:
       POSTGRES_USER: clinvar_admin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./sql:/docker-entrypoint-initdb.d  # runs 001_schema.sql, 002_views.sql, 003_roles.sql in order on first start
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U clinvar_admin -d clinvar"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U clinvar_admin -d clinvar"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,12 +24,12 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://clinvar_admin:${POSTGRES_PASSWORD:-changeme}@db:5432/clinvar
+      DATABASE_URL_READONLY: postgresql://clinvar_readonly:readonly_changeme@db:5432/clinvar
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
     volumes:
       - ./data:/app/data
       - ./eval:/app/eval
       - ./config:/app/config
-    command: ["python", "-m", "clinvar_qa.cli", "--help"]  # override at runtime
 
 volumes:
   postgres_data:

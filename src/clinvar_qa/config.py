@@ -28,3 +28,6 @@ SHA256 = os.getenv(
 QA_ALLOWED_VIEWS = tuple(_cfg["qa"]["allowed_views"])
 QA_MAX_ROWS = _cfg["qa"]["max_rows"]
 QA_STATEMENT_TIMEOUT_MS = _cfg["qa"]["statement_timeout_ms"]
+QA_MODEL_NAME = _cfg["qa"]["model_name"]
+QA_OLLAMA_HOST = _cfg["qa"]["ollama_host"]
+EVAL_QUESTIONS_PATH = ROOT_DIR / _cfg["eval"]["questions_file"]
