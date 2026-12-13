@@ -8,9 +8,8 @@ from rich.console import Console
 from rich.table import Column, Table
 from rich.text import Text
 
-from clinvar_qa.qa.runner import run_query
+from clinvar_qa.qa.questions import answer_question
 from clinvar_qa.qa.safety import UnsafeSQLError
-from clinvar_qa.qa.text_to_sql import generate_sql
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -30,8 +29,7 @@ def ask(
         raise typer.BadParameter("Enter a question.")
 
     try:
-        sql = generate_sql(question)
-        result = run_query(sql)
+        sql, result = answer_question(question)
     except UnsafeSQLError as error:
         typer.echo(f"Query rejected: {error}", err=True)
         raise typer.Exit(1) from error

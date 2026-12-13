@@ -1,5 +1,3 @@
-import os
-
 import psycopg
 import pytest
 from psycopg import sql
@@ -7,15 +5,6 @@ from psycopg.errors import InsufficientPrivilege
 
 from clinvar_qa.qa.runner import run_query
 from clinvar_qa.qa.safety import UnsafeSQLError
-
-
-@pytest.fixture
-def fixture_database(monkeypatch):
-    database_url = os.getenv("CLINVAR_TEST_DATABASE_URL_READONLY")
-    if not database_url:
-        pytest.skip("Set CLINVAR_TEST_DATABASE_URL_READONLY to a database loaded with the fixture.")
-    monkeypatch.setenv("DATABASE_URL_READONLY", database_url)
-    return database_url
 
 
 def test_runner_rejects_base_table_before_connecting(monkeypatch):

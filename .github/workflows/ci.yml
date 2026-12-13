@@ -40,10 +40,13 @@ jobs:
           for script in sql/*.sql; do
             docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar < "$script"
           done
+          docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar \
+            -c "ALTER ROLE clinvar_query_logger PASSWORD 'logger_test_password'"
           python -m clinvar_qa.load
 
       - name: Run tests
         env:
           CLINVAR_TEST_DATABASE_URL: postgresql://clinvar_admin:changeme@localhost:${{ job.services.postgres.ports[5432] }}/clinvar
           CLINVAR_TEST_DATABASE_URL_READONLY: postgresql://clinvar_readonly:readonly_changeme@localhost:${{ job.services.postgres.ports[5432] }}/clinvar
+          CLINVAR_TEST_DATABASE_URL_QUERY_LOG: postgresql://clinvar_query_logger:logger_test_password@localhost:${{ job.services.postgres.ports[5432] }}/clinvar
         run: pytest

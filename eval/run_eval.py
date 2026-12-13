@@ -1,29 +1,38 @@
 """Compare live Ollama answers with known results from the sample fixture."""
 
+import argparse
 import sys
 
 import psycopg
 import yaml
 
 from clinvar_qa.config import EVAL_QUESTIONS_PATH, QA_MODEL_NAME
-from clinvar_qa.qa.runner import get_readonly_database_url, run_query
-from clinvar_qa.qa.text_to_sql import generate_sql
+from clinvar_qa.qa.questions import answer_question
+from clinvar_qa.qa.runner import get_readonly_database_url
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--limit", type=int, help="Run only the first N questions.")
+    args = parser.parse_args(argv)
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be a positive integer.")
+
     try:
         get_readonly_database_url()
     except ValueError as error:
         print(f"Evaluation setup failed. {error}", file=sys.stderr)
         return 1
 
-    cases = yaml.safe_load(EVAL_QUESTIONS_PATH.read_text(encoding="utf-8"))
+    suite = yaml.safe_load(EVAL_QUESTIONS_PATH.read_text(encoding="utf-8"))
+    cases = suite["questions"][:args.limit]
     passed = 0
     print(f"Model: {QA_MODEL_NAME}", flush=True)
+    print(f"Expected fixture SHA-256: {suite['fixture_sha256']}", flush=True)
     for case in cases:
         try:
-            sql = generate_sql(case["question"])
-            rows = [list(row) for row in run_query(sql).rows]
+            sql, result = answer_question(case["question"])
+            rows = [list(row) for row in result.rows]
         except ValueError as error:
             print(f"FAIL {case['id']}: {error}", flush=True)
             continue

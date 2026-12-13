@@ -76,17 +76,62 @@ sample setup. The first model response may take longer while Ollama loads Gemma.
 ```bash
 CLINVAR_TEST_DATABASE_URL=postgresql://clinvar_admin:changeme@127.0.0.1:5432/clinvar \
   CLINVAR_TEST_DATABASE_URL_READONLY="$DATABASE_URL_READONLY" make test
+python eval/run_eval.py --limit 5
 python eval/run_eval.py
 ```
 
-GitHub Actions runs the CLI tests with a stubbed Ollama response and the database
-tests against PostgreSQL 16. The local evaluation calls Ollama for five
-[questions with expected answers](eval/questions.yaml), checks the actual SQL
-results, and exits with an error if any answer differs.
+Use `--limit 5` for the original smoke test, or run without a limit to evaluate
+all 40 questions. The live evaluation sends each question to Ollama, executes
+the generated SQL through the read-only runner, and compares the returned rows
+with the expected answers. It exits with an error if any answer differs.
 
-The December 12, 2026 run passed all five fixture questions with `gemma3:4b`
-on Ollama 0.40.21 and PostgreSQL 16.16. The automated suite passed 27 tests.
+The [question set](eval/questions.yaml) records the sample fixture's SHA-256
+and includes reference SQL for each expected answer. GitHub Actions runs the
+reference queries against PostgreSQL 16 with the sample loaded. The questions
+cover counts, filters, empty results, lookups, sorting, grouping, and a join.
+Use the sample for these scores because a full release has different answers.
+
+The December 12, 2026 smoke test passed all five questions with `gemma3:4b`
+on Ollama 0.40.21 and PostgreSQL 16.16.
 [Live evaluation output](eval/results/2026-12-12-gemma3-4b.txt)
+
+## Enable query logging
+
+The CLI and live evaluator can record the question, model, generated SQL,
+outcome, result row count, and elapsed time for each attempt. Elapsed time
+covers both SQL generation and database execution. A count query that returns
+`[[2]]` contributes one result row to the log.
+
+On an existing Docker database, apply the migration once. A fresh database
+applies it when Docker initializes the volume.
+
+```bash
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar \
+  < sql/005_query_log.sql
+docker compose exec db psql -U clinvar_admin -d clinvar
+```
+
+In the interactive database terminal, set a password for the logging role.
+
+```text
+\password clinvar_query_logger
+\q
+```
+
+In the project terminal, set the logging connection and ask a question.
+Replace `your_password` with the URL-encoded password you chose. If the CLI
+runs in Compose, use `db` as the hostname.
+
+```bash
+export DATABASE_URL_QUERY_LOG='postgresql://clinvar_query_logger:your_password@127.0.0.1:5432/clinvar'
+clinvar-qa ask 'How many GRCh38 variants are on chromosome 7?'
+docker compose exec db psql -U clinvar_admin -d clinvar -c \
+  'SELECT status, result_row_count, elapsed_ms, question FROM public.query_log ORDER BY query_id DESC LIMIT 10'
+```
+
+The logger has insert permission on the log's application columns. The
+read-only QA role can still query only the approved views. If a log write
+fails, the app reports a warning and preserves the question's result or error.
 
 See the [data dictionary](docs/data_dictionary.md) and
 [architecture decisions](docs/decisions.md) for the schema, provenance, and

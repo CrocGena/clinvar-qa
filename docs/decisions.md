@@ -70,9 +70,11 @@ questions reliably.
   include a schema context, which is the standard text-to-SQL pattern.
 - The model is available in Ollama with `ollama pull gemma3:4b`.
 
-**CI strategy:** CI runs `pytest` against the sample fixture and tests CLI
-behavior with a stubbed Ollama response. Run `python eval/run_eval.py` locally
-to compare live model answers with the expected fixture results.
+**CI strategy** CI verifies the fixture checksum and runs each reference query
+against the sample in PostgreSQL. CLI tests use a stubbed Ollama response.
+Run `python eval/run_eval.py` locally to score the live model against the
+40 expected results. Each question and its reference SQL live in
+[the evaluation suite](../eval/questions.yaml).
 
 **Alternatives rejected:**
 - *OpenAI / Anthropic API*: costs money in CI, results vary with model updates,
@@ -113,7 +115,6 @@ Every generated query passes through a guard that enforces:
 2. Only views listed in an allowlist may be queried (no direct access to base tables).
 3. A `LIMIT` clause is injected if the query does not already contain one.
 4. A `statement_timeout` is set per connection (default: 5 seconds).
-5. Every query and its result row count are written to a query log table.
 
 **Context:** The model can generate any SQL. Without guards, a prompt-injection
 attack could read the entire table or — if connected as a privileged user —
@@ -121,7 +122,7 @@ modify or drop data. The safety requirement is a hard constraint, not a nice-to-
 
 **Why two layers (role + application guard):** Defense in depth. The role boundary
 is enforced by PostgreSQL itself regardless of application bugs. The application
-guard provides structured error messages and logging above the DB layer.
+guard provides structured error messages before or after query execution.
 
 **Consequences:**
 - The read-only role cannot `INSERT`, `UPDATE`, `DELETE`, or `DROP` even if the
@@ -131,6 +132,16 @@ guard provides structured error messages and logging above the DB layer.
   enumeration attacks.
 - The `LIMIT` injection means no query can return unbounded rows into the
   application memory.
+
+**Query logging** The CLI and live evaluator write one row per attempt when
+`DATABASE_URL_QUERY_LOG` is set. The migration grants `clinvar_query_logger`
+insert access to the log fields only. PostgreSQL generates the row ID and
+timestamp. The QA role has no access to the log, and the logger has no read
+access to the dataset. Log writes use their own connection and transaction.
+They record elapsed time for model generation and SQL execution and the number
+of result rows. Validation rejections and other errors are logged with a
+missing row count. The app preserves the original result or error if logging
+fails.
 
 ---
 

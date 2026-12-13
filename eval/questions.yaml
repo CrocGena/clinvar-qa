@@ -1,19 +1,271 @@
-- id: chromosome_7_count
-  question: How many GRCh38 variants are on chromosome 7?
-  expected_rows: [[2]]
+# SHA-256 of tests/fixtures/sample_variants.tsv, before filtering to GRCh38.
+fixture_sha256: b023f50ae7a88ede6c23a135bdeeae72d7b91129c916409c8f2db135441850f5
+questions:
+  # Original five-question smoke run
+  - id: chromosome_7_count
+    question: How many GRCh38 variants are on chromosome 7?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE chromosome = '7'
+    expected_rows: [[2]]
 
-- id: total_variants
-  question: How many GRCh38 variants are loaded?
-  expected_rows: [[25]]
+  - id: total_variants
+    question: How many GRCh38 variants are loaded?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38
+    expected_rows: [[25]]
 
-- id: hfe_count
-  question: How many variants are associated with the HFE gene?
-  expected_rows: [[11]]
+  - id: hfe_count
+    question: How many variants are associated with the HFE gene?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE gene_symbol = 'HFE'
+    expected_rows: [[11]]
 
-- id: distinct_genes
-  question: How many distinct gene symbols appear among the GRCh38 variants?
-  expected_rows: [[7]]
+  - id: distinct_genes
+    question: How many distinct gene symbols appear among the GRCh38 variants?
+    reference_sql: SELECT COUNT(DISTINCT gene_symbol) FROM variants_grch38
+    expected_rows: [[7]]
 
-- id: largest_chromosome_group
-  question: Which chromosome has the most loaded variants? Return only the chromosome.
-  expected_rows: [['6']]
+  - id: largest_chromosome_group
+    question: Which chromosome has the most loaded variants? Return only the chromosome.
+    reference_sql: SELECT chromosome FROM chromosome_summary ORDER BY variant_count DESC LIMIT 1
+    expected_rows: [['6']]
+
+  # Counts and filters
+  - id: chromosome_2_count
+    question: How many loaded variants are on chromosome 2?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE chromosome = '2'
+    expected_rows: [[4]]
+
+  - id: chromosome_x_count
+    question: How many loaded variants are on chromosome X?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE chromosome = 'X'
+    expected_rows: [[0]]
+
+  - id: distinct_chromosomes
+    question: How many distinct chromosomes are represented among the loaded variants?
+    reference_sql: SELECT COUNT(DISTINCT chromosome) FROM variants_grch38
+    expected_rows: [[7]]
+
+  - id: distinct_variant_types
+    question: How many distinct variant types are represented among the loaded variants?
+    reference_sql: SELECT COUNT(DISTINCT variant_type) FROM variants_grch38
+    expected_rows: [[4]]
+
+  - id: missing_gene_symbols
+    question: How many loaded variants have a missing (NULL) gene symbol?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE gene_symbol IS NULL
+    expected_rows: [[0]]
+
+  - id: exact_pathogenic_count
+    question: How many variants are labeled exactly Pathogenic in the clinical significance field?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE clinical_significance = 'Pathogenic'
+    expected_rows: [[10]]
+
+  - id: exact_likely_pathogenic_count
+    question: How many variants have the exact clinical significance label Likely pathogenic?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38 WHERE clinical_significance = 'Likely pathogenic'
+    expected_rows: [[2]]
+
+  - id: exact_uncertain_count
+    question: How many variants have the exact clinical significance label Uncertain significance?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38 WHERE clinical_significance = 'Uncertain significance'
+    expected_rows: [[6]]
+
+  - id: hfe_exact_uncertain_count
+    question: >-
+      How many HFE variants have the exact clinical significance label Uncertain significance?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38
+      WHERE gene_symbol = 'HFE' AND clinical_significance = 'Uncertain significance'
+    expected_rows: [[5]]
+
+  - id: chromosome_2_deletions
+    question: How many variants of type Deletion are on chromosome 2?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38 WHERE chromosome = '2' AND variant_type = 'Deletion'
+    expected_rows: [[1]]
+
+  - id: abhd12_indels
+    question: How many ABHD12 variants are of type Indel?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38 WHERE gene_symbol = 'ABHD12' AND variant_type = 'Indel'
+    expected_rows: [[2]]
+
+  - id: wdr35_or_ap5z1_count
+    question: How many loaded variants are associated with either WDR35 or AP5Z1?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE gene_symbol IN ('WDR35', 'AP5Z1')
+    expected_rows: [[6]]
+
+  - id: hfe_simplified_zero_count
+    question: How many HFE variants have a simplified clinical significance code of zero?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE gene_symbol = 'HFE' AND clin_sig_simple = 0
+    expected_rows: [[3]]
+
+  - id: single_submitter_count
+    question: How many variants have the exact review status "criteria provided, single submitter"?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38 WHERE review_status = 'criteria provided, single submitter'
+    expected_rows: [[8]]
+
+  - id: evaluated_in_2025
+    question: How many variants were last evaluated during calendar year 2025?
+    reference_sql: >-
+      SELECT COUNT(*) FROM variants_grch38
+      WHERE last_evaluated >= '2025-01-01' AND last_evaluated < '2026-01-01'
+    expected_rows: [[4]]
+
+  - id: stop_greater_than_start
+    question: How many variants have a stop position greater than their start position?
+    reference_sql: SELECT COUNT(*) FROM variants_grch38 WHERE stop_pos > start_pos
+    expected_rows: [[5]]
+
+  # Lookups, ranges and ordered results
+  - id: chromosome_2_start_range
+    question: >-
+      Which variants on chromosome 2 start between positions 19930000 and 19950000 inclusive?
+      Return only Variation IDs in ascending order.
+    reference_sql: >-
+      SELECT variation_id FROM variants_grch38
+      WHERE chromosome = '2' AND start_pos BETWEEN 19930000 AND 19950000 ORDER BY variation_id
+    expected_rows: [[21], [22], [23]]
+
+  - id: brca1_variation_ids
+    question: List the Variation IDs for BRCA1, sorted from smallest to largest.
+    reference_sql: SELECT variation_id FROM variants_grch38 WHERE gene_symbol = 'BRCA1' ORDER BY variation_id
+    expected_rows: []
+
+  - id: variant_214885_gene
+    question: What is the gene symbol for Variation ID 214885? Return only the symbol.
+    reference_sql: SELECT gene_symbol FROM variants_grch38 WHERE variation_id = 214885
+    expected_rows: [[NUBPL]]
+
+  - id: variant_6_allele_and_chromosome
+    question: What are the allele ID and chromosome for Variation ID 6? Return them in that order.
+    reference_sql: SELECT allele_id, chromosome FROM variants_grch38 WHERE variation_id = 6
+    expected_rows: [[15045, '11']]
+
+  - id: chromosome_7_variation_ids
+    question: List the Variation IDs for chromosome 7 in ascending order.
+    reference_sql: SELECT variation_id FROM variants_grch38 WHERE chromosome = '7' ORDER BY variation_id
+    expected_rows: [[2], [3]]
+
+  - id: smallest_hfe_variation_id
+    question: What is the smallest Variation ID for HFE? Return only the ID.
+    reference_sql: SELECT MIN(variation_id) FROM variants_grch38 WHERE gene_symbol = 'HFE'
+    expected_rows: [[9]]
+
+  - id: largest_hfe_start
+    question: What is the highest GRCh38 start position among HFE variants? Return only the position.
+    reference_sql: SELECT MAX(start_pos) FROM variants_grch38 WHERE gene_symbol = 'HFE'
+    expected_rows: [[26093215]]
+
+  - id: earliest_chromosome_2_evaluation
+    question: >-
+      Which variant on chromosome 2 has the earliest nonmissing last evaluated date?
+      If two dates tie, use the smaller Variation ID. Return only the Variation ID.
+    reference_sql: >-
+      SELECT variation_id FROM variants_grch38
+      WHERE chromosome = '2' AND last_evaluated IS NOT NULL
+      ORDER BY last_evaluated, variation_id LIMIT 1
+    expected_rows: [[20]]
+
+  - id: longest_chromosome_20_span
+    question: >-
+      Which variant on chromosome 20 has the largest difference between stop and start positions?
+      Return only the Variation ID.
+    reference_sql: >-
+      SELECT variation_id FROM variants_grch38 WHERE chromosome = '20'
+      ORDER BY stop_pos - start_pos DESC LIMIT 1
+    expected_rows: [[25]]
+
+  - id: two_most_recent_evaluations
+    question: >-
+      Return the Variation IDs of the two most recently evaluated variants, newest first.
+      Use the smaller Variation ID first if dates tie, and skip missing dates.
+    reference_sql: >-
+      SELECT variation_id FROM variants_grch38 WHERE last_evaluated IS NOT NULL
+      ORDER BY last_evaluated DESC, variation_id LIMIT 2
+    expected_rows: [[24], [11]]
+
+  - id: chromosome_7_types
+    question: List the distinct variant types on chromosome 7 in alphabetical order.
+    reference_sql: >-
+      SELECT DISTINCT variant_type FROM variants_grch38 WHERE chromosome = '7' ORDER BY variant_type
+    expected_rows: [[Deletion], [Indel]]
+
+  # Summaries, grouped counts and joins
+  - id: top_three_chromosomes
+    question: >-
+      Return the chromosome and variant count for the three chromosomes with the most variants.
+      Sort by count from highest to lowest, and sort tied chromosomes by their label as text.
+    reference_sql: >-
+      SELECT chromosome, variant_count FROM chromosome_summary
+      ORDER BY variant_count DESC, chromosome LIMIT 3
+    expected_rows: [['6', 11], ['2', 4], ['20', 4]]
+
+  - id: top_three_significance_labels
+    question: >-
+      Return the clinical significance label and count for the three most frequent labels.
+      Sort by count from highest to lowest, and sort tied labels alphabetically.
+    reference_sql: >-
+      SELECT clinical_significance, variant_count FROM significance_summary
+      ORDER BY variant_count DESC, clinical_significance LIMIT 3
+    expected_rows:
+      - [Pathogenic, 10]
+      - [Uncertain significance, 6]
+      - [Conflicting classifications of pathogenicity, 2]
+
+  - id: genes_with_at_least_four_variants
+    question: >-
+      Which genes have four or more variants? Return gene symbol and variant count.
+      Sort by count from highest to lowest, and sort tied gene symbols alphabetically.
+    reference_sql: >-
+      SELECT gene_symbol, total_variants FROM gene_summary
+      WHERE total_variants >= 4 ORDER BY total_variants DESC, gene_symbol
+    expected_rows: [[HFE, 11], [ABHD12, 4], [WDR35, 4]]
+
+  - id: wdr35_gene_summary
+    question: >-
+      For WDR35, return the total variant count and the count with simplified
+      clinical significance code 1, in that order.
+    reference_sql: >-
+      SELECT total_variants, pathogenic_count FROM gene_summary WHERE gene_symbol = 'WDR35'
+    expected_rows: [[4, 4]]
+
+  - id: genes_with_multiple_types
+    question: >-
+      Which genes have more than one distinct variant type?
+      Return only gene symbols in alphabetical order.
+    reference_sql: >-
+      SELECT gene_symbol FROM variants_grch38
+      WHERE gene_symbol IS NOT NULL GROUP BY gene_symbol
+      HAVING COUNT(DISTINCT variant_type) > 1 ORDER BY gene_symbol
+    expected_rows: [[ABHD12], [AP5Z1], [WDR35]]
+
+  - id: deletions_by_gene
+    question: >-
+      For each gene with at least one variant of type Deletion, return the gene symbol
+      and the number of deletions, sorted alphabetically by gene symbol.
+    reference_sql: >-
+      SELECT gene_symbol, COUNT(*) FROM variants_grch38
+      WHERE variant_type = 'Deletion' AND gene_symbol IS NOT NULL
+      GROUP BY gene_symbol ORDER BY gene_symbol
+    expected_rows: [[AP5Z1, 1], [WDR35, 1]]
+
+  - id: variant_24_gene_and_gene_count
+    question: >-
+      For Variation ID 24, return the gene symbol and the total number
+      of loaded variants associated with that gene, in that order.
+    reference_sql: >-
+      SELECT v.gene_symbol, g.total_variants FROM variants_grch38 AS v
+      JOIN gene_summary AS g ON v.gene_symbol = g.gene_symbol WHERE v.variation_id = 24
+    expected_rows: [[ABHD12, 4]]
+
+  - id: genes_with_benign_or_uncertain_labels
+    question: >-
+      Which genes have a variant labeled exactly Benign or Uncertain significance?
+      Return distinct gene symbols in alphabetical order.
+    reference_sql: >-
+      SELECT DISTINCT gene_symbol FROM variants_grch38
+      WHERE clinical_significance IN ('Benign', 'Uncertain significance') AND gene_symbol IS NOT NULL
+      ORDER BY gene_symbol
+    expected_rows: [[HFE], [ZNF592]]
