@@ -47,27 +47,33 @@ def test_ask_prints_the_generated_query_and_result(monkeypatch, ollama_client):
 
 
 @pytest.mark.parametrize(
-    ("question", "parameter", "expected_rows"),
+    ("question", "parameters", "expected_rows"),
     [
         (
             "For WDR35, return the total variant count and the count with simplified "
             "clinical significance code 1, in that order.",
-            "WDR35",
+            ("WDR35",),
             [(4, 4)],
         ),
-        ("Gene summary for HFE", "HFE", [(11, 8)]),
-        ("How many variants are associated with the HFE gene?", "HFE", [(11,)]),
-        ("How many variants are on chromosome 2?", "2", [(4,)]),
-        ("How many loaded variants are on chromosome x?", "x", [(0,)]),
+        ("Gene summary for HFE", ("HFE",), [(11, 8)]),
+        ("How many variants are associated with the HFE gene?", ("HFE",), [(11,)]),
+        (
+            "How many loaded variants are associated with either WDR35 or AP5Z1?",
+            ("WDR35", "AP5Z1"),
+            [(6,)],
+        ),
+        ("How many variants are associated with HFE or HFE?", ("HFE", "HFE"), [(11,)]),
+        ("How many variants are on chromosome 2?", ("2",), [(4,)]),
+        ("How many loaded variants are on chromosome x?", ("x",), [(0,)]),
     ],
 )
 def test_common_questions_use_bound_sql(
-    fixture_database, ollama_client, question, parameter, expected_rows
+    fixture_database, ollama_client, question, parameters, expected_rows
 ):
     sql, result = questions.answer_question(question)
 
     assert "%s" in sql
-    assert result.parameters == (parameter,)
+    assert result.parameters == parameters
     assert result.rows == expected_rows
     ollama_client.chat.assert_not_called()
 

@@ -41,6 +41,28 @@ def test_eval_limit_sends_only_the_first_question_to_ollama(monkeypatch, capsys)
     run_query.assert_called_once_with(query, parameters=None, include_provenance=False)
 
 
+def test_eval_case_selection_sends_only_the_selected_questions(monkeypatch, capsys):
+    selected = [QUESTIONS[0], QUESTIONS[2]]
+    generate_sql = Mock(return_value="SELECT 2")
+    run_query = Mock(
+        side_effect=[
+            runner.QueryResult(("count",), [tuple(row) for row in case["expected_rows"]])
+            for case in selected
+        ]
+    )
+    monkeypatch.setattr(questions, "generate_sql", generate_sql)
+    monkeypatch.setattr(questions, "run_query", run_query)
+    monkeypatch.setenv("DATABASE_URL_READONLY", "user=clinvar_readonly")
+    monkeypatch.delenv("DATABASE_URL_QUERY_LOG", raising=False)
+    evaluate = run_path(str(ROOT_DIR / "eval" / "run_eval.py"))
+
+    assert evaluate["main"](["--case", selected[0]["id"], "--case", selected[1]["id"]]) == 0
+    assert "2/2 fixture questions passed" in capsys.readouterr().out
+    assert [call.args[0] for call in generate_sql.call_args_list] == [
+        case["question"] for case in selected
+    ]
+
+
 def test_evaluation_fixture_matches_pinned_checksum():
     assert hashlib.sha256(SAMPLE_PATH.read_bytes()).hexdigest() == SUITE["fixture_sha256"]
 

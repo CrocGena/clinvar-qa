@@ -35,6 +35,7 @@ The CLI uses reviewed SQL templates for common lookups such as these.
 ```bash
 clinvar-qa ask 'Gene summary for WDR35'
 clinvar-qa ask 'How many variants are associated with the HFE gene?'
+clinvar-qa ask 'How many loaded variants are associated with either WDR35 or AP5Z1?'
 clinvar-qa ask 'How many variants are on chromosome 2?'
 ```
 
@@ -101,6 +102,8 @@ all 40 questions. The live evaluation sends each question to Ollama, including
 questions that the CLI can answer with a template. It executes
 the generated SQL through the read-only runner, and compares the returned rows
 with the expected answers. It exits with an error if any answer differs.
+Use `--case <id>` to rerun an individual question by its ID in the question set.
+Repeat `--case` to select several questions.
 
 The [question set](eval/questions.yaml) records the sample fixture's SHA-256
 and includes reference SQL for each expected answer. GitHub Actions runs the
@@ -113,6 +116,18 @@ On December 13, 2026, the full live run scored **35/40 (87.5%)** with
 PostgreSQL rejected one generated query, and three queries returned different
 rows from the expected answers.
 [Full evaluation output](eval/results/2026-12-13-gemma3-4b-full.txt)
+
+On December 14, 2026, a first retest of those five misses scored **4/5** on
+the same fixture. Gemma still repeated the WDR35 summary
+row. The CLI's parameterized templates returned one WDR35 summary row
+and counted six variants across WDR35 and AP5Z1.
+[Five-case retest output](eval/results/2026-12-14-gemma3-4b-five-case-retest.txt)
+
+A follow-up explained that `gene_summary` has one row per gene and that
+joining to `variants_grch38` repeats that row for each variant. With that
+prompt, Gemma answered **2/2** in a model-only retest. It returned one WDR35
+summary row and still returned the gene-wide count for Variation ID 24.
+[Gene-summary retest output](eval/results/2026-12-14-gemma3-4b-gene-summary-retest.txt)
 
 The December 12, 2026 smoke test passed all five questions with `gemma3:4b`
 on Ollama 0.40.21 and PostgreSQL 16.16.

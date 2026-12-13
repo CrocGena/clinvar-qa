@@ -1,0 +1,18 @@
+Live Gemma retest of the five misses from the 35/40 baseline
+Ollama: 0.40.21
+Model digest: 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7
+PostgreSQL: 16.16 (Ubuntu 16.16-1.pgdg26.04+1)
+Prompt SHA-256: 27337cebff921ee897d8987d2c608b220708776edd74ace5d126d77afda877af
+Model: gemma3:4b
+Expected fixture SHA-256: b023f50ae7a88ede6c23a135bdeeae72d7b91129c916409c8f2db135441850f5
+PASS wdr35_or_ap5z1_count: [[6]]
+PASS chromosome_2_start_range: [[21], [22], [23]]
+PASS two_most_recent_evaluations: [[24], [11]]
+FAIL wdr35_gene_summary: expected [[4, 4]], got [[4, 4], [4, 4], [4, 4], [4, 4]]
+  Generated SQL: SELECT gene_summary.total_variants, gene_summary.pathogenic_count FROM gene_summary JOIN variants_grch38 ON gene_summary.gene_symbol = variants_grch38.gene_symbol WHERE gene_summary.gene_symbol = 'WDR35'
+PASS variant_24_gene_and_gene_count: [['ABHD12', 4]]
+4/5 fixture questions passed
+
+CLI template checks with Ollama unavailable, on the same fixture:
+PASS wdr35_or_ap5z1_count: [[6]]
+PASS wdr35_gene_summary: [[4, 4]]

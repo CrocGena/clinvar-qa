@@ -1,0 +1,10 @@
+Live Gemma retest of the gene summary and variant-to-gene lookup
+Ollama: 0.40.21
+Model digest: 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7
+PostgreSQL: 16.16 (Ubuntu 16.16-1.pgdg26.04+1)
+Prompt SHA-256: bb54c0db07ccf6f4e211458bef1c913bef1088b93507f5024a0f3aa36214dab0
+Model: gemma3:4b
+Expected fixture SHA-256: b023f50ae7a88ede6c23a135bdeeae72d7b91129c916409c8f2db135441850f5
+PASS wdr35_gene_summary: [[4, 4]]
+PASS variant_24_gene_and_gene_count: [['ABHD12', 4]]
+2/2 fixture questions passed

@@ -33,9 +33,14 @@ SELECT DISTINCT column.
 List IDs as individual rows. Use BETWEEN for inclusive ranges. When aggregating,
 group selected nonaggregate columns.
 
+Choose the view with one row per requested item. gene_summary has one row per gene,
+and variants_grch38 has one row per variant. Joining them repeats a gene's summary once
+per variant. Join those two views only when the question needs both variant-level
+information and gene-wide counts.
+
 Adapt a matching pattern and replace its placeholders with values from the question:
-- A named gene's total and simplified clinical significance code 1 count are ready-made
-  in gene_summary.total_variants and gene_summary.pathogenic_count. Use gene_summary alone:
+- A named gene's total and simplified clinical significance code 1 count come straight
+  from gene_summary. This query needs exactly one FROM source:
   SELECT total_variants, pathogenic_count FROM gene_summary WHERE gene_symbol = '<GENE>'
 - Newest variant IDs with a tie-break by ID:
   SELECT variation_id FROM variants_grch38 WHERE last_evaluated IS NOT NULL
