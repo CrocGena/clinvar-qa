@@ -38,7 +38,7 @@ def test_eval_limit_sends_only_the_first_question_to_ollama(monkeypatch, capsys)
     assert evaluate["main"](["--limit", "1"]) == 0
     assert "1/1 fixture questions passed" in capsys.readouterr().out
     generate_sql.assert_called_once_with(first["question"])
-    run_query.assert_called_once_with(query)
+    run_query.assert_called_once_with(query, parameters=None, include_provenance=False)
 
 
 def test_evaluation_fixture_matches_pinned_checksum():

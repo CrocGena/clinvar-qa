@@ -23,7 +23,7 @@ def main() -> None:
 def ask(
     question: Annotated[str, typer.Argument(help="A question about the loaded ClinVar data.")],
 ) -> None:
-    """Generate SQL, run it read-only, and display the result."""
+    """Run a question as read-only SQL and display the result."""
     question = question.strip()
     if not question:
         raise typer.BadParameter("Enter a question.")
@@ -42,8 +42,10 @@ def ask(
         raise typer.Exit(1) from error
 
     console = Console()
-    console.print("Generated SQL", style="bold")
+    console.print("SQL template" if result.parameters else "Generated SQL", style="bold")
     console.print(Text(sql))
+    if result.parameters:
+        console.print(Text(f"Parameters: {', '.join(result.parameters)}"))
     if not result.rows:
         console.print("No rows returned.")
         return

@@ -27,9 +27,25 @@ ollama pull gemma3:4b
 clinvar-qa ask 'How many GRCh38 variants are on chromosome 7?'
 ```
 
-The CLI displays the generated SQL followed by the result. The sample contains
-**2 variants on chromosome 7** and **25 GRCh38 variants** in total. The model
-and default Ollama URL are configured in [settings.yaml](config/settings.yaml).
+The CLI displays the SQL followed by the result. The sample contains **2
+variants on chromosome 7** and **25 GRCh38 variants** in total.
+
+The CLI uses reviewed SQL templates for common lookups such as these.
+
+```bash
+clinvar-qa ask 'Gene summary for WDR35'
+clinvar-qa ask 'How many variants are associated with the HFE gene?'
+clinvar-qa ask 'How many variants are on chromosome 2?'
+```
+
+The gene summary returns the total and the count with simplified clinical
+significance code 1. On the fixture, WDR35 returns one row with **4** in each
+column. Use the gene symbol as spelled in ClinVar. Templates bind the gene or
+chromosome as a parameter and run through the same read-only checks.
+
+Other questions go to Ollama. For example, ask `How many distinct gene symbols
+appear among the GRCh38 variants?` to see model-generated SQL. The model and
+default Ollama URL are configured in [settings.yaml](config/settings.yaml).
 Set `OLLAMA_HOST` if Ollama is running at a different address.
 
 ## Verify a local ClinVar release
@@ -81,7 +97,8 @@ python eval/run_eval.py
 ```
 
 Use `--limit 5` for the original smoke test, or run without a limit to evaluate
-all 40 questions. The live evaluation sends each question to Ollama, executes
+all 40 questions. The live evaluation sends each question to Ollama, including
+questions that the CLI can answer with a template. It executes
 the generated SQL through the read-only runner, and compares the returned rows
 with the expected answers. It exits with an error if any answer differs.
 
@@ -91,23 +108,34 @@ reference queries against PostgreSQL 16 with the sample loaded. The questions
 cover counts, filters, empty results, lookups, sorting, grouping, and a join.
 Use the sample for these scores because a full release has different answers.
 
+On December 13, 2026, the full live run scored **35/40 (87.5%)** with
+`gemma3:4b` on Ollama 0.40.21 and PostgreSQL 16.16. One request timed out,
+PostgreSQL rejected one generated query, and three queries returned different
+rows from the expected answers.
+[Full evaluation output](eval/results/2026-12-13-gemma3-4b-full.txt)
+
 The December 12, 2026 smoke test passed all five questions with `gemma3:4b`
 on Ollama 0.40.21 and PostgreSQL 16.16.
-[Live evaluation output](eval/results/2026-12-12-gemma3-4b.txt)
+[Smoke test output](eval/results/2026-12-12-gemma3-4b.txt)
 
 ## Enable query logging
 
-The CLI and live evaluator can record the question, model, generated SQL,
-outcome, result row count, and elapsed time for each attempt. Elapsed time
-covers both SQL generation and database execution. A count query that returns
-`[[2]]` contributes one result row to the log.
+The CLI and live evaluator can record the question, model, SQL, outcome,
+result row count, and elapsed time for each attempt. The model field reads
+`template` for built-in lookups. Elapsed time covers SQL generation when used
+and database execution. A count query that returns
+`[[2]]` contributes one result row to the log. When the query succeeds against
+a loaded snapshot, the log links to the ETL run that supplied its data. That
+run identifies the release or fixture by its SHA-256.
 
-On an existing Docker database, apply the migration once. A fresh database
-applies it when Docker initializes the volume.
+On an existing Docker database, apply the logging migrations. A fresh database
+applies them when Docker initializes the volume.
 
 ```bash
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar \
   < sql/005_query_log.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U clinvar_admin -d clinvar \
+  < sql/006_query_log_provenance.sql
 docker compose exec db psql -U clinvar_admin -d clinvar
 ```
 
@@ -119,6 +147,7 @@ In the interactive database terminal, set a password for the logging role.
 ```
 
 In the project terminal, set the logging connection and ask a question.
+Use the same database for the read-only and logging connections.
 Replace `your_password` with the URL-encoded password you chose. If the CLI
 runs in Compose, use `db` as the hostname.
 
@@ -126,12 +155,15 @@ runs in Compose, use `db` as the hostname.
 export DATABASE_URL_QUERY_LOG='postgresql://clinvar_query_logger:your_password@127.0.0.1:5432/clinvar'
 clinvar-qa ask 'How many GRCh38 variants are on chromosome 7?'
 docker compose exec db psql -U clinvar_admin -d clinvar -c \
-  'SELECT status, result_row_count, elapsed_ms, question FROM public.query_log ORDER BY query_id DESC LIMIT 10'
+  'SELECT q.question, q.status, q.result_row_count, q.etl_run_id, r.release_id, r.file_sha256
+   FROM public.query_log AS q LEFT JOIN public.etl_runs AS r ON r.run_id = q.etl_run_id
+   ORDER BY q.query_id DESC LIMIT 10'
 ```
 
-The logger has insert permission on the log's application columns. The
-read-only QA role can still query only the approved views. If a log write
-fails, the app reports a warning and preserves the question's result or error.
+The logger has insert permission on the log's application columns. Generated
+SQL is restricted to the approved views. Older log rows, failed attempts, and
+queries on an empty database have a missing ETL run ID. If a log write fails,
+the app reports a warning and preserves the question's result or error.
 
 See the [data dictionary](docs/data_dictionary.md) and
 [architecture decisions](docs/decisions.md) for the schema, provenance, and

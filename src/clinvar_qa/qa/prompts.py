@@ -4,37 +4,44 @@ from clinvar_qa.config import QA_ALLOWED_VIEWS
 
 VIEW_COLUMNS = {
     "variants_grch38": (
-        "variation_id integer, allele_id integer, variant_type text, variant_name text, "
-        "gene_symbol text, hgnc_id text, clinical_significance text, clin_sig_simple smallint, "
-        "last_evaluated date, phenotype_list text, chromosome text, start_pos bigint, "
-        "stop_pos bigint, review_status text"
+        "variation_id, allele_id, variant_type, variant_name, gene_symbol, hgnc_id, "
+        "clinical_significance, clin_sig_simple, last_evaluated, phenotype_list, chromosome, "
+        "start_pos, stop_pos, review_status"
     ),
     "gene_summary": (
-        "gene_symbol text, total_variants bigint, pathogenic_count bigint, "
-        "benign_or_other_count bigint, uncertain_count bigint"
+        "gene_symbol, total_variants, pathogenic_count, benign_or_other_count, uncertain_count"
     ),
-    "significance_summary": "clinical_significance text, variant_count bigint",
-    "chromosome_summary": "chromosome text, variant_count bigint, gene_count bigint",
+    "significance_summary": "clinical_significance, variant_count",
+    "chromosome_summary": "chromosome, variant_count, gene_count",
 }
 
 VIEW_SCHEMA = "\n".join(
     f"public.{view}({VIEW_COLUMNS[view]})" for view in QA_ALLOWED_VIEWS if view in VIEW_COLUMNS
 )
 
-SYSTEM_PROMPT = f"""Translate the user's question about the loaded ClinVar GRCh38 data into SQL.
-Return a JSON object with one field named sql. Its value is a PostgreSQL SELECT statement.
-Copy view and column names exactly from the schema below. Use a single flat SELECT.
-Use joins, filters, aggregates, sorting, and integer limits as needed.
-Avoid CTEs, nested SELECTs, set operations, and markdown fences.
-For questions that these views cannot answer, return {{"sql": null}}.
+SYSTEM_PROMPT = f"""Translate the ClinVar GRCh38 question into {{"sql": "<PostgreSQL SELECT>"}}.
+Use one flat SELECT with these exact view and column names. Avoid subqueries, CTEs,
+and set operations. For unsupported questions return {{"sql": null}}.
 
 Available views:
 {VIEW_SCHEMA}
 
-Each row of variants_grch38 represents one variant. Use COUNT(*) to count its rows, with a
-WHERE clause on gene_symbol or chromosome for a count that filters by gene or chromosome.
-Each row of chromosome_summary represents one chromosome, and variant_count is its variant count.
-Each row of gene_summary represents one gene, and total_variants is its variant count.
-Chromosome values are strings such as '7', 'X', and 'MT'. Gene symbols are uppercase.
-Return only the columns the question asks for. For a single count or name, return one column.
+Quote chromosome labels and use uppercase gene symbols. Return only requested columns,
+filters, and ordering, including tie-breaks.
+For "how many distinct", use COUNT(DISTINCT column). For a list of unique values, use
+SELECT DISTINCT column.
+List IDs as individual rows. Use BETWEEN for inclusive ranges. When aggregating,
+group selected nonaggregate columns.
+
+Adapt a matching pattern and replace its placeholders with values from the question:
+- A named gene's total and simplified clinical significance code 1 count are ready-made
+  in gene_summary.total_variants and gene_summary.pathogenic_count. Use gene_summary alone:
+  SELECT total_variants, pathogenic_count FROM gene_summary WHERE gene_symbol = '<GENE>'
+- Newest variant IDs with a tie-break by ID:
+  SELECT variation_id FROM variants_grch38 WHERE last_evaluated IS NOT NULL
+  ORDER BY last_evaluated DESC, variation_id LIMIT <N>
+  Use ASC for oldest. A date cutoff requires a requested time window.
+- A variant's gene and the total for that gene:
+  SELECT v.gene_symbol, g.total_variants FROM variants_grch38 v
+  JOIN gene_summary g ON g.gene_symbol = v.gene_symbol WHERE v.variation_id = <ID>
 """

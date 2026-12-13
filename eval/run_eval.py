@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Expected fixture SHA-256: {suite['fixture_sha256']}", flush=True)
     for case in cases:
         try:
-            sql, result = answer_question(case["question"])
+            sql, result = answer_question(case["question"], use_templates=False)
             rows = [list(row) for row in result.rows]
         except ValueError as error:
             print(f"FAIL {case['id']}: {error}", flush=True)

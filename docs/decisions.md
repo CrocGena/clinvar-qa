@@ -140,8 +140,11 @@ timestamp. The QA role has no access to the log, and the logger has no read
 access to the dataset. Log writes use their own connection and transaction.
 They record elapsed time for model generation and SQL execution and the number
 of result rows. Validation rejections and other errors are logged with a
-missing row count. The app preserves the original result or error if logging
-fails.
+missing row count. For successful queries, the runner reads the ETL run ID
+through a metadata view outside the model's allowlist. It holds a read lock on
+the variants until it has read both the answer and its ETL run ID, so a
+concurrent import cannot replace the data between those reads. The app
+preserves the original result or error if logging fails.
 
 ---
 
@@ -180,7 +183,9 @@ records the database import time. A local release file can have an unknown
 **Consequences:**
 - The loader commits the release's `etl_runs` record and live rows in one
   transaction. On publication failure, PostgreSQL restores the previous rows.
-- Query logging can use `etl_run_id` to associate an answer with its release.
+- [Query logs](../sql/006_query_log_provenance.sql) reference the ETL run used
+  for the answer. The run carries the release ID when known and the source
+  checksum for a release or the sample.
 
 ---
 

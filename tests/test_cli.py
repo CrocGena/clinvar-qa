@@ -15,8 +15,11 @@ from clinvar_qa.config import QA_MODEL_NAME
 from clinvar_qa.qa import questions, text_to_sql
 from clinvar_qa.qa.runner import QueryResult
 
-QUESTION = "How many GRCh38 variants are on chromosome 7?"
-SQL = "SELECT variant_count FROM chromosome_summary WHERE chromosome = '7'"
+QUESTION = "How many GRCh38 variants are on chromosome 7 with a gene symbol?"
+SQL = (
+    "SELECT COUNT(*) AS variant_count FROM variants_grch38 "
+    "WHERE chromosome = '7' AND gene_symbol IS NOT NULL"
+)
 
 
 @pytest.fixture
@@ -37,10 +40,46 @@ def test_ask_prints_the_generated_query_and_result(monkeypatch, ollama_client):
     result = CliRunner().invoke(cli.app, ["ask", QUESTION])
 
     assert result.exit_code == 0, result.output
-    assert SQL in result.output
+    assert SQL in " ".join(result.output.split())
     assert "│ 2" in result.output
-    run_query.assert_called_once_with(SQL)
+    run_query.assert_called_once_with(SQL, parameters=None, include_provenance=False)
     assert ollama_client.chat.call_args.kwargs["messages"][-1]["content"] == QUESTION
+
+
+@pytest.mark.parametrize(
+    ("question", "parameter", "expected_rows"),
+    [
+        (
+            "For WDR35, return the total variant count and the count with simplified "
+            "clinical significance code 1, in that order.",
+            "WDR35",
+            [(4, 4)],
+        ),
+        ("Gene summary for HFE", "HFE", [(11, 8)]),
+        ("How many variants are associated with the HFE gene?", "HFE", [(11,)]),
+        ("How many variants are on chromosome 2?", "2", [(4,)]),
+        ("How many loaded variants are on chromosome x?", "x", [(0,)]),
+    ],
+)
+def test_common_questions_use_bound_sql(
+    fixture_database, ollama_client, question, parameter, expected_rows
+):
+    sql, result = questions.answer_question(question)
+
+    assert "%s" in sql
+    assert result.parameters == (parameter,)
+    assert result.rows == expected_rows
+    ollama_client.chat.assert_not_called()
+
+
+def test_ask_prints_the_sql_template_and_parameter(fixture_database, ollama_client):
+    result = CliRunner().invoke(cli.app, ["ask", "Gene summary for WDR35"])
+
+    assert result.exit_code == 0, result.output
+    assert "SQL template" in result.output
+    assert "Parameters: WDR35" in result.output
+    assert "│ 4" in result.output
+    ollama_client.chat.assert_not_called()
 
 
 @pytest.mark.parametrize("content", ['{"sql": null}', 'unstructured response'])
@@ -117,15 +156,21 @@ def test_ask_records_query_outcome(
     result = CliRunner().invoke(cli.app, ["ask", question])
 
     with psycopg.connect(admin_url) as admin:
+        active_run = admin.execute(
+            "SELECT DISTINCT etl_run_id FROM public.variants"
+        ).fetchall()
         logs = admin.execute(
             """
             DELETE FROM public.query_log WHERE question = %s
-            RETURNING generated_sql, model_name, status, result_row_count, elapsed_ms >= 0
+            RETURNING generated_sql, model_name, status, result_row_count, elapsed_ms >= 0,
+                      etl_run_id
             """,
             (question,),
         ).fetchall()
     assert result.exit_code == exit_code, result.output
-    assert logs == [(sql, QA_MODEL_NAME, status, row_count, True)]
+    assert len(active_run) == 1 and active_run[0][0] is not None
+    expected_run_id = active_run[0][0] if status == "ok" else None
+    assert logs == [(sql, QA_MODEL_NAME, status, row_count, True, expected_run_id)]
 
 
 def test_query_log_permissions(fixture_database, log_database):
@@ -146,6 +191,27 @@ def test_query_log_permissions(fixture_database, log_database):
             reader.execute("SELECT question FROM public.query_log")
         with pytest.raises(InsufficientPrivilege):
             reader.execute("INSERT INTO public.query_log (question) SELECT 'test' WHERE FALSE")
+
+
+def test_template_logging_records_its_source_and_snapshot(monkeypatch, ollama_client, log_database):
+    writer_url, admin_url = log_database
+    monkeypatch.setenv("DATABASE_URL_QUERY_LOG", writer_url)
+    question = f"Gene summary for TEST{uuid4().hex.upper()}"
+
+    sql, result = questions.answer_question(question)
+
+    with psycopg.connect(admin_url) as admin:
+        logs = admin.execute(
+            """
+            DELETE FROM public.query_log WHERE question = %s
+            RETURNING generated_sql, model_name, status, result_row_count, etl_run_id
+            """,
+            (question,),
+        ).fetchall()
+    assert result.rows == []
+    assert result.etl_run_id is not None
+    assert logs == [(sql, "template", "ok", 0, result.etl_run_id)]
+    ollama_client.chat.assert_not_called()
 
 
 def test_ask_returns_its_answer_when_logging_fails(monkeypatch, ollama_client, caplog):

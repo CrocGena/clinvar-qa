@@ -7,11 +7,14 @@ from clinvar_qa.qa.runner import run_query
 from clinvar_qa.qa.safety import UnsafeSQLError
 
 
-def test_runner_rejects_base_table_before_connecting(monkeypatch):
+@pytest.mark.parametrize(
+    "query", ["SELECT COUNT(*) FROM variants", "SELECT etl_run_id FROM qa_active_etl_run"]
+)
+def test_runner_rejects_unapproved_relations_before_connecting(monkeypatch, query):
     monkeypatch.delenv("DATABASE_URL_READONLY", raising=False)
 
     with pytest.raises(UnsafeSQLError):
-        run_query("SELECT COUNT(*) FROM variants")
+        run_query(query)
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,58 @@
+Live 40-question fixture evaluation
+Ollama: 0.40.21
+Model digest: 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7
+PostgreSQL: 16.16 (Ubuntu 16.16-1.pgdg26.04+1)
+Model: gemma3:4b
+Expected fixture SHA-256: b023f50ae7a88ede6c23a135bdeeae72d7b91129c916409c8f2db135441850f5
+PASS chromosome_7_count: [[2]]
+PASS total_variants: [[25]]
+PASS hfe_count: [[11]]
+PASS distinct_genes: [[7]]
+PASS largest_chromosome_group: [['6']]
+PASS chromosome_2_count: [[4]]
+PASS chromosome_x_count: [[0]]
+PASS distinct_chromosomes: [[7]]
+PASS distinct_variant_types: [[4]]
+PASS missing_gene_symbols: [[0]]
+PASS exact_pathogenic_count: [[10]]
+PASS exact_likely_pathogenic_count: [[2]]
+PASS exact_uncertain_count: [[6]]
+PASS hfe_exact_uncertain_count: [[5]]
+PASS chromosome_2_deletions: [[1]]
+PASS abhd12_indels: [[2]]
+FAIL wdr35_or_ap5z1_count: Ollama timed out while generating SQL. Try again.
+PASS hfe_simplified_zero_count: [[3]]
+PASS single_submitter_count: [[8]]
+PASS evaluated_in_2025: [[4]]
+PASS stop_greater_than_start: [[5]]
+FAIL chromosome_2_start_range: column "variants_grch38.variation_id" must appear in the GROUP BY clause or be used in an aggregate function
+PASS brca1_variation_ids: []
+PASS variant_214885_gene: [['NUBPL']]
+PASS variant_6_allele_and_chromosome: [[15045, '11']]
+PASS chromosome_7_variation_ids: [[2], [3]]
+PASS smallest_hfe_variation_id: [[9]]
+PASS largest_hfe_start: [[26093215]]
+PASS earliest_chromosome_2_evaluation: [[20]]
+PASS longest_chromosome_20_span: [[25]]
+FAIL two_most_recent_evaluations: expected [[24], [11]], got []
+  Generated SQL: SELECT variation_id FROM public.variants_grch38 WHERE last_evaluated >= CURRENT_DATE - INTERVAL '7 days' ORDER BY last_evaluated DESC LIMIT 2
+PASS chromosome_7_types: [['Deletion'], ['Indel']]
+PASS top_three_chromosomes: [['6', 11], ['2', 4], ['20', 4]]
+PASS top_three_significance_labels: [['Pathogenic', 10], ['Uncertain significance', 6], ['Conflicting classifications of pathogenicity', 2]]
+PASS genes_with_at_least_four_variants: [['HFE', 11], ['ABHD12', 4], ['WDR35', 4]]
+FAIL wdr35_gene_summary: expected [[4, 4]], got [[4, 1], [4, 1], [4, 1], [4, 1]]
+  Generated SQL: SELECT
+    gene_summary.total_variants,
+    variants_grch38.clin_sig_simple
+FROM
+    gene_summary
+JOIN
+    variants_grch38 ON gene_summary.gene_symbol = variants_grch38.gene_symbol
+WHERE
+    gene_summary.gene_symbol = 'WDR35'
+PASS genes_with_multiple_types: [['ABHD12'], ['AP5Z1'], ['WDR35']]
+PASS deletions_by_gene: [['AP5Z1', 1], ['WDR35', 1]]
+FAIL variant_24_gene_and_gene_count: expected [['ABHD12', 4]], got [['ABHD12', 1]]
+  Generated SQL: SELECT t.gene_symbol, COUNT(*) FROM public.variants_grch38 t WHERE t.variation_id = 24 GROUP BY t.gene_symbol
+PASS genes_with_benign_or_uncertain_labels: [['HFE'], ['ZNF592']]
+35/40 fixture questions passed
