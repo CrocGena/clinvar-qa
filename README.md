@@ -129,6 +129,13 @@ prompt, Gemma answered **2/2** in a model-only retest. It returned one WDR35
 summary row and still returned the gene-wide count for Variation ID 24.
 [Gene-summary retest output](eval/results/2026-12-14-gemma3-4b-gene-summary-retest.txt)
 
+A full rerun on December 14, 2026 scored **39/40 (97.5%)** with the updated
+prompt, the same model digest, and the same fixture checksum. All five
+original misses passed. The one new miss used `Uncertain` as an exact
+clinical significance label where the question specified
+`Uncertain significance`.
+[Full rerun and baseline comparison](eval/results/2026-12-14-gemma3-4b-full-retest.txt)
+
 The December 12, 2026 smoke test passed all five questions with `gemma3:4b`
 on Ollama 0.40.21 and PostgreSQL 16.16.
 [Smoke test output](eval/results/2026-12-12-gemma3-4b.txt)
