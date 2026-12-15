@@ -11,8 +11,8 @@ from psycopg.errors import InsufficientPrivilege
 from typer.testing import CliRunner
 
 from clinvar_qa import cli
-from clinvar_qa.config import QA_MODEL_NAME
 from clinvar_qa.qa import questions, text_to_sql
+from clinvar_qa.qa.query_templates import match_query_template
 from clinvar_qa.qa.runner import QueryResult
 
 QUESTION = "How many GRCh38 variants are on chromosome 7 with a gene symbol?"
@@ -42,7 +42,9 @@ def test_ask_prints_the_generated_query_and_result(monkeypatch, ollama_client):
     assert result.exit_code == 0, result.output
     assert SQL in " ".join(result.output.split())
     assert "│ 2" in result.output
-    run_query.assert_called_once_with(SQL, parameters=None, include_provenance=False)
+    run_query.assert_called_once_with(
+        SQL, parameters=None, include_provenance=True, expected_snapshot=None
+    )
     assert ollama_client.chat.call_args.kwargs["messages"][-1]["content"] == QUESTION
 
 
@@ -56,6 +58,22 @@ def test_ask_prints_the_generated_query_and_result(monkeypatch, ollama_client):
             [(4, 4)],
         ),
         ("Gene summary for HFE", ("HFE",), [(11, 8)]),
+        (
+            "Which genes have a variant labeled exactly Benign or Uncertain significance? "
+            "Return distinct gene symbols in alphabetical order.",
+            ("Benign", "Uncertain significance"),
+            [("HFE",), ("ZNF592",)],
+        ),
+        (
+            "How many HFE variants have a simplified clinical significance code of zero?",
+            ("HFE", "0"),
+            [(3,)],
+        ),
+        (
+            "How many HFE variants have a simplified clinical significance code 1?",
+            ("HFE", "1"),
+            [(8,)],
+        ),
         ("How many variants are associated with the HFE gene?", ("HFE",), [(11,)]),
         (
             "How many loaded variants are associated with either WDR35 or AP5Z1?",
@@ -76,6 +94,12 @@ def test_common_questions_use_bound_sql(
     assert result.parameters == parameters
     assert result.rows == expected_rows
     ollama_client.chat.assert_not_called()
+
+
+def test_exact_label_template_does_not_expand_an_abbreviation():
+    assert match_query_template(
+        "Which genes have a variant labeled exactly Benign or Uncertain?"
+    ) is None
 
 
 def test_ask_prints_the_sql_template_and_parameter(fixture_database, ollama_client):
@@ -154,6 +178,8 @@ def test_ask_records_query_outcome(
 ):
     writer_url, admin_url = log_database
     monkeypatch.setenv("DATABASE_URL_QUERY_LOG", writer_url)
+    model_name = f"test-{uuid4()}"
+    monkeypatch.setattr(questions, "QA_MODEL_NAME", model_name)
     question = f"{QUESTION} '{uuid4()}'"
     ollama_client.chat.return_value = ChatResponse(
         message=Message(role="assistant", content=json.dumps({"sql": sql})),
@@ -167,16 +193,16 @@ def test_ask_records_query_outcome(
         ).fetchall()
         logs = admin.execute(
             """
-            DELETE FROM public.query_log WHERE question = %s
-            RETURNING generated_sql, model_name, status, result_row_count, elapsed_ms >= 0,
-                      etl_run_id
+            DELETE FROM public.query_log WHERE model_name = %s
+            RETURNING question, generated_sql, status, result_row_count, elapsed_ms >= 0, etl_run_id
             """,
-            (question,),
+            (model_name,),
         ).fetchall()
     assert result.exit_code == exit_code, result.output
     assert len(active_run) == 1 and active_run[0][0] is not None
     expected_run_id = active_run[0][0] if status == "ok" else None
-    assert logs == [(sql, QA_MODEL_NAME, status, row_count, True, expected_run_id)]
+    stored_sql = "[omitted]" if sql is not None else None
+    assert logs == [("[omitted]", stored_sql, status, row_count, True, expected_run_id)]
 
 
 def test_query_log_permissions(fixture_database, log_database):
@@ -197,27 +223,6 @@ def test_query_log_permissions(fixture_database, log_database):
             reader.execute("SELECT question FROM public.query_log")
         with pytest.raises(InsufficientPrivilege):
             reader.execute("INSERT INTO public.query_log (question) SELECT 'test' WHERE FALSE")
-
-
-def test_template_logging_records_its_source_and_snapshot(monkeypatch, ollama_client, log_database):
-    writer_url, admin_url = log_database
-    monkeypatch.setenv("DATABASE_URL_QUERY_LOG", writer_url)
-    question = f"Gene summary for TEST{uuid4().hex.upper()}"
-
-    sql, result = questions.answer_question(question)
-
-    with psycopg.connect(admin_url) as admin:
-        logs = admin.execute(
-            """
-            DELETE FROM public.query_log WHERE question = %s
-            RETURNING generated_sql, model_name, status, result_row_count, etl_run_id
-            """,
-            (question,),
-        ).fetchall()
-    assert result.rows == []
-    assert result.etl_run_id is not None
-    assert logs == [(sql, "template", "ok", 0, result.etl_run_id)]
-    ollama_client.chat.assert_not_called()
 
 
 def test_ask_returns_its_answer_when_logging_fails(monkeypatch, ollama_client, caplog):

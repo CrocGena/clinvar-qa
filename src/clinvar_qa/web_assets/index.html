@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ClinVar QA · Research workspace</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script defer src="/assets/workspace.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="page masthead-inner">
+      <a class="brand" href="/">ClinVar <span>QA</span></a>
+      <div class="session">
+        <span id="session-name"></span>
+        <button id="sign-out" class="secondary" type="button" hidden>Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main class="page">
+    <div class="intro">
+      <h1>Explore ClinVar records</h1>
+      <p>Query public GRCh38 variant records. For research use only. Keep patient information out of your questions.</p>
+    </div>
+
+    <section id="login" class="panel login-panel" aria-labelledby="access-heading">
+      <h2 id="access-heading">Team access</h2>
+      <form id="login-form" method="post">
+        <label for="token">Access token</label>
+        <p class="hint" id="token-hint">Use the token issued by your team administrator.</p>
+        <div class="login-input">
+          <input id="token" type="password" maxlength="64" required aria-describedby="token-hint"
+            autocomplete="off" spellcheck="false">
+          <button type="submit">Sign in</button>
+        </div>
+      </form>
+      <p id="login-status" class="status" role="status"></p>
+    </section>
+
+    <div id="workspace" class="workspace" hidden>
+      <div class="stack">
+        <section class="panel" aria-labelledby="query-heading">
+          <h2 id="query-heading">Ask a question</h2>
+          <form id="query-form" method="post">
+            <label for="question">Question about the dataset</label>
+            <textarea id="question" rows="3" required maxlength="1000"
+              placeholder="How many variants are on chromosome 2?"></textarea>
+            <div class="actions">
+              <button type="submit">Run query</button>
+              <button class="secondary" id="example" type="button">Use WDR35 example</button>
+            </div>
+          </form>
+          <p id="query-status" class="status" role="status"></p>
+        </section>
+
+        <section id="result" class="panel" aria-labelledby="answer-heading" hidden>
+          <div class="section-top">
+            <h2 id="answer-heading">Result</h2>
+            <button id="download" class="secondary" type="button">Download JSON</button>
+          </div>
+          <p id="answer" class="answer"></p>
+          <dl class="facts">
+            <dt>SQL source</dt><dd id="answer-source"></dd>
+            <dt>Dataset</dt><dd id="answer-dataset"></dd>
+            <dt>SHA-256</dt><dd id="answer-checksum" class="digest"></dd>
+          </dl>
+          <pre id="query-sql"></pre>
+          <p id="query-parameters" class="hint"></p>
+          <div id="rows" class="table-wrap" aria-label="Returned rows" tabindex="0"></div>
+        </section>
+      </div>
+
+      <aside class="stack" aria-label="Dataset and history">
+        <section class="panel" aria-labelledby="dataset-heading">
+          <div class="section-top">
+            <h2 id="dataset-heading">Snapshots</h2>
+            <button id="refresh" class="secondary" type="button">Refresh</button>
+          </div>
+          <p id="dataset-status" class="hint" role="status"></p>
+          <ul id="snapshots" class="record-list"></ul>
+        </section>
+        <section class="panel" aria-labelledby="history-heading">
+          <h2 id="history-heading">Query history</h2>
+          <p id="history-status" class="hint" role="status"></p>
+          <ol id="history" class="record-list"></ol>
+          <button id="older" class="secondary older" type="button" hidden>Load older entries</button>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

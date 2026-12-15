@@ -1,13 +1,16 @@
 .PHONY: test ingest lint setup
 
+PYTHON ?= .venv/bin/python
+RUFF ?= .venv/bin/ruff
+
 test:
-	PYTHONPATH=src .venv/bin/pytest
+	PYTHONPATH=src $(PYTHON) -m pytest
 
 lint:
-	.venv/bin/ruff check src/ tests/
+	$(RUFF) check src/ tests/ eval/
 
 ingest:
-	PYTHONPATH=src .venv/bin/python -m clinvar_qa.load
+	PYTHONPATH=src $(PYTHON) -m clinvar_qa.load
 
 setup:
 	python -m venv .venv && .venv/bin/pip install -e ".[dev]"

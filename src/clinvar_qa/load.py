@@ -3,7 +3,10 @@ import gzip
 import hashlib
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from io import BufferedReader, BytesIO
 from pathlib import Path
 from typing import TextIO
@@ -142,19 +145,20 @@ def publish_release(
     source_url: str,
     file_sha256: str,
     counts: ReleaseCounts,
+    downloaded_at: datetime | None = None,
 ) -> int:
     conn.execute("TRUNCATE TABLE public.variants")
     run = conn.execute(
         """
         INSERT INTO public.etl_runs (
             release_id, source_url, file_sha256, row_count, source_row_count,
-            grch38_row_count, rejected_row_count, duplicate_row_count
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            grch38_row_count, rejected_row_count, duplicate_row_count, downloaded_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING run_id
         """,
         (
             release_id, source_url, file_sha256, counts.loaded_rows, counts.source_rows,
-            counts.grch38_rows, counts.rejected_rows, counts.duplicate_rows,
+            counts.grch38_rows, counts.rejected_rows, counts.duplicate_rows, downloaded_at,
         ),
     ).fetchone()
     run_id = run[0] if run is not None else None
@@ -172,6 +176,31 @@ def publish_release(
     return run_id
 
 
+@contextmanager
+def staged_release(
+    path: Path,
+    *,
+    expected_sha256: str,
+    batch_size: int = INGEST_BATCH_SIZE,
+    database_url: str | None = None,
+) -> Iterator[tuple[psycopg.Connection[TupleRow], str, ReleaseCounts]]:
+    """Keep the verified release and its temporary stage open for an operator workflow."""
+    with path.open("rb") as file:
+        original = os.fstat(file.fileno())
+        digest = _verify_open_file(file, expected_sha256)
+        file.seek(0)
+        with psycopg.connect(database_url or DB_URL) as conn:
+            # The temporary table stays session-local across these two transactions.
+            with conn.transaction(), gzip.open(file, "rt", encoding="utf-8", newline="") as source:
+                counts = stage_release(conn, source, batch_size)
+
+            current = os.fstat(file.fileno())
+            if (current.st_size, current.st_mtime_ns) != (original.st_size, original.st_mtime_ns):
+                raise ValueError("The release file changed during verification or staging.")
+
+            yield conn, digest, counts
+
+
 def load_release(
     path: Path,
     *,
@@ -183,25 +212,12 @@ def load_release(
     """Verify a compressed release, stage its rows, and publish it atomically."""
     if not release_id.strip():
         raise ValueError("A release identifier is required.")
-
-    with path.open("rb") as file:
-        original = os.fstat(file.fileno())
-        digest = _verify_open_file(file, expected_sha256)
-        file.seek(0)
-        with psycopg.connect(DB_URL) as conn:
-            # The temporary table stays session-local across these two transactions.
-            with conn.transaction(), gzip.open(file, "rt", encoding="utf-8", newline="") as source:
-                counts = stage_release(conn, source, batch_size)
-
-            current = os.fstat(file.fileno())
-            if (current.st_size, current.st_mtime_ns) != (original.st_size, original.st_mtime_ns):
-                raise ValueError("The release file changed during verification or staging.")
-
-            with conn.transaction():
-                run_id = publish_release(
-                    conn, release_id=release_id, source_url=source_url,
-                    file_sha256=digest, counts=counts,
-                )
+    with staged_release(path, expected_sha256=expected_sha256, batch_size=batch_size) as (
+        conn, digest, counts
+    ), conn.transaction():
+        run_id = publish_release(
+            conn, release_id=release_id, source_url=source_url, file_sha256=digest, counts=counts
+        )
     return run_id, counts
 
 

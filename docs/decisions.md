@@ -133,18 +133,18 @@ guard provides structured error messages before or after query execution.
 - The `LIMIT` injection means no query can return unbounded rows into the
   application memory.
 
-**Query logging** The CLI and live evaluator write one row per attempt when
+**Query logging** The CLI, web service, and live evaluator write one row per attempt when
 `DATABASE_URL_QUERY_LOG` is set. The migration grants `clinvar_query_logger`
 insert access to the log fields only. PostgreSQL generates the row ID and
 timestamp. The QA role has no access to the log, and the logger has no read
 access to the dataset. Log writes use their own connection and transaction.
-They record elapsed time for model generation and SQL execution and the number
-of result rows. Validation rejections and other errors are logged with a
-missing row count. For successful queries, the runner reads the ETL run ID
-through a metadata view outside the model's allowlist. It holds a read lock on
-the variants until it has read both the answer and its ETL run ID, so a
-concurrent import cannot replace the data between those reads. The app
-preserves the original result or error if logging fails.
+They record elapsed time, execution source, outcome, and result row count.
+The web service attaches the authenticated application user. New entries omit
+question text, generated SQL, and bound values. The runner reads the snapshot
+through a metadata view outside the model's allowlist and holds a read lock
+until the answer is fetched. This keeps the answer and its provenance aligned
+during an import. The app preserves the original result or error if logging
+fails. See the [PostgreSQL locking documentation](https://www.postgresql.org/docs/16/sql-lock.html).
 
 ---
 
@@ -194,11 +194,77 @@ records the database import time. A local release file can have an unknown
 **Decision:** The project uses only NCBI ClinVar's public tab-delimited release.
 No patient-level records, no clinical reports, no de-identified datasets.
 
-**Context:** ClinVar's `variant_summary.txt.gz` is explicitly public-domain data
-provided by NCBI/NIH. It contains aggregated classifications submitted by labs,
-not individual patient records. The README and the LICENSE file both state this
-explicitly.
+**Context:** The project reads the public, summary-level ClinVar variant TSV
+distributed by NCBI. The interface displays variant records for research use.
+Clinical advice and individual care requests are outside the application scope.
+[NCBI ClinVar download scope](https://www.ncbi.nlm.nih.gov/clinvar/docs/downloads/)
 
-**Reference:** https://www.ncbi.nlm.nih.gov/clinvar/docs/submit/ — NCBI's
-data use policy confirms the tab-delimited summaries are freely redistributable
-for research and educational purposes.
+---
+
+## ADR-009 · Authenticated web access and metadata-only history
+
+The optional FastAPI service uses the existing Pydantic stack for versioned
+JSON contracts and shares the same question pipeline as the CLI. The browser
+uses local static HTML, CSS, and JavaScript. An adapter exposes structured
+research results to integrations. Questions use typed request bodies, and
+there is no endpoint for accepting SQL directly. [FastAPI static files](https://fastapi.tiangolo.com/tutorial/static-files/)
+
+Each user has a revocable, randomly generated bearer token. PostgreSQL stores
+its SHA-256 digest. The browser holds the token in memory and sends it in the
+authorization header. An operator provisions users with the database owner
+connection. The web service has a dedicated `clinvar_team` login for account
+lookup and metadata history. It filters history by authenticated user ID for
+researchers. Application administrators can view team history, and
+database roles remain separate from application roles. Network deployment
+requires HTTPS and host access controls. [OWASP REST security guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)
+
+New logs omit question text, SQL, result values, and credentials. Team history
+exposes only attributed metadata. A 30-day default can be enforced through an
+operator-scheduled prune command with an explicit apply option. Older raw logs
+remain in PostgreSQL for privileged operators to handle under their policy.
+
+---
+
+## ADR-010 · One active release and a bounded compressed archive
+
+An alternative is a database partition for every release. It would provide
+immediate historical queries and would require storing and indexing multiple
+full copies. The chosen design keeps one live set of variants. The database
+retains ETL metadata, and the update job retains a bounded set of compressed
+files named by SHA-256. A historical evaluation restores the selected archive
+in a dedicated database, which costs time and keeps production storage
+independent of how many releases have been published.
+
+The update job takes an operator-approved release manifest with an exact
+checksum and a minimum row count. It downloads from the NCBI TSV directory,
+checks the digest, stages the data, and checks validation counts. Publication
+requires an explicit flag and uses the existing atomic loader. The archive
+lock serializes updates sharing an archive directory. PostgreSQL serializes
+publication and an already active digest reuses its ETL run. The job reports a
+full archive so the operator can review retention. [NCBI release cycle](https://www.ncbi.nlm.nih.gov/clinvar/docs/release_cycle/)
+
+The API shows the active dataset and recent published snapshots, with an
+archive presence flag. Archive bytes are re-verified at restore. A question
+may include an expected checksum to detect a changed active dataset.
+
+---
+
+## ADR-011 · Pinned model evaluations
+
+The live evaluator validates the suite's checksum against the active dataset
+before inference and checks it again inside each query transaction. It records
+the actual model digest, effective prompt hash, ETL run, software versions,
+and results. Release-specific expected answers belong in a separate suite.
+CI uses fixed answers and a stub model to verify software behavior. The live
+run measures real model accuracy.
+
+For exact clinical-significance questions, Gemma receives an explicit
+instruction to preserve full label strings. The pinned benchmark still
+observed `Uncertain` in place of `Uncertain significance` in an equality
+filter. The reviewed two-label lookup binds full canonical labels and
+returns distinct gene symbols in alphabetical order. Both this template
+and its reference SQL use exact equality on the stored labels.
+
+The reviewed gene-and-code count binds the normalized code as a parameter
+and filters the numeric `clin_sig_simple` column. The live evaluator still
+sends this question to Gemma so model mistakes remain visible.

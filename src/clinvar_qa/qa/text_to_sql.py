@@ -14,6 +14,10 @@ class SQLGenerationError(ValueError):
     """The model could not provide SQL for the question."""
 
 
+class UnanswerableQuestionError(SQLGenerationError):
+    """The model cannot answer the question with the available views."""
+
+
 class SQLResponse(BaseModel):
     sql: str | None
 
@@ -47,5 +51,5 @@ def generate_sql(question: str) -> str:
         raise SQLGenerationError("Ollama did not return a valid SQL response.") from error
 
     if not sql or not sql.strip():
-        raise SQLGenerationError("The available ClinVar views cannot answer this question.")
+        raise UnanswerableQuestionError("The available ClinVar views cannot answer this question.")
     return sql.strip()

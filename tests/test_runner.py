@@ -8,7 +8,12 @@ from clinvar_qa.qa.safety import UnsafeSQLError
 
 
 @pytest.mark.parametrize(
-    "query", ["SELECT COUNT(*) FROM variants", "SELECT etl_run_id FROM qa_active_etl_run"]
+    "query",
+    [
+        "SELECT COUNT(*) FROM variants",
+        "SELECT etl_run_id FROM qa_active_etl_run",
+        "SELECT run_id FROM qa_snapshots",
+    ],
 )
 def test_runner_rejects_unapproved_relations_before_connecting(monkeypatch, query):
     monkeypatch.delenv("DATABASE_URL_READONLY", raising=False)

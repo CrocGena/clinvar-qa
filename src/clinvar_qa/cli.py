@@ -46,6 +46,12 @@ def ask(
     console.print(Text(sql))
     if result.parameters:
         console.print(Text(f"Parameters: {', '.join(result.parameters)}"))
+    if result.snapshot:
+        snapshot = result.snapshot
+        label = snapshot.release_id or f"ETL run {snapshot.run_id}"
+        console.print(Text(f"Dataset {label} · SHA-256 {snapshot.file_sha256}"))
+    elif result.etl_run_id is not None:
+        console.print(Text(f"Dataset ETL run {result.etl_run_id}"))
     if not result.rows:
         console.print("No rows returned.")
         return

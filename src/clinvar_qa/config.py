@@ -31,11 +31,27 @@ class _EvalSettings(TypedDict):
     questions_file: str
 
 
+class _TeamSettings(TypedDict):
+    question_max_chars: int
+    request_max_bytes: int
+    max_concurrent_queries: int
+    history_retention_days: int
+
+
+class _UpdateSettings(TypedDict):
+    archive_dir: str
+    max_archives: int
+    max_download_bytes: int
+    max_rejected_fraction: float
+
+
 class _Settings(TypedDict):
     data: _DataSettings
     ingest: _IngestSettings
     qa: _QASettings
     eval: _EvalSettings
+    team: _TeamSettings
+    updates: _UpdateSettings
 
 
 ROOT_DIR = pathlib.Path(__file__).parent.parent.parent
@@ -55,3 +71,9 @@ QA_STATEMENT_TIMEOUT_MS = _cfg["qa"]["statement_timeout_ms"]
 QA_MODEL_NAME = _cfg["qa"]["model_name"]
 QA_OLLAMA_HOST = _cfg["qa"]["ollama_host"]
 EVAL_QUESTIONS_PATH = ROOT_DIR / _cfg["eval"]["questions_file"]
+TEAM_SETTINGS = _cfg["team"]
+UPDATE_SETTINGS = _cfg["updates"]
+
+
+def snapshot_archive_dir() -> pathlib.Path:
+    return ROOT_DIR / os.getenv("CLINVAR_SNAPSHOT_DIR", UPDATE_SETTINGS["archive_dir"])

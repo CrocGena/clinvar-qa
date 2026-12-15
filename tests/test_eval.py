@@ -1,16 +1,32 @@
 import hashlib
+from datetime import UTC, datetime
 from runpy import run_path
 from unittest.mock import Mock
 
 import pytest
 import yaml
 
+from clinvar_qa import evaluation
 from clinvar_qa.config import EVAL_QUESTIONS_PATH, ROOT_DIR
 from clinvar_qa.load import SAMPLE_PATH
 from clinvar_qa.qa import questions, runner
+from clinvar_qa.snapshots import DatasetSnapshot, SnapshotMismatchError
 
 SUITE = yaml.safe_load(EVAL_QUESTIONS_PATH.read_text(encoding="utf-8"))
 QUESTIONS = SUITE["questions"]
+
+
+@pytest.fixture
+def pinned_environment(monkeypatch):
+    digest = SUITE["fixture_sha256"]
+    snapshot = DatasetSnapshot(1, None, digest, datetime.now(UTC), 25, True)
+    monkeypatch.setattr(
+        evaluation, "describe_evaluation_database", Mock(return_value=(snapshot, "16"))
+    )
+    monkeypatch.setattr(
+        evaluation, "describe_model", Mock(return_value=evaluation.ModelInfo("1" * 64, "test"))
+    )
+    return digest
 
 
 def test_eval_requires_database_settings_before_calling_ollama(monkeypatch, capsys):
@@ -24,7 +40,9 @@ def test_eval_requires_database_settings_before_calling_ollama(monkeypatch, caps
     generate_sql.assert_not_called()
 
 
-def test_eval_limit_sends_only_the_first_question_to_ollama(monkeypatch, capsys):
+def test_eval_limit_sends_only_the_first_question_to_ollama(
+    monkeypatch, capsys, pinned_environment
+):
     first = QUESTIONS[0]
     query = "SELECT 2"
     generate_sql = Mock(return_value=query)
@@ -38,10 +56,14 @@ def test_eval_limit_sends_only_the_first_question_to_ollama(monkeypatch, capsys)
     assert evaluate["main"](["--limit", "1"]) == 0
     assert "1/1 fixture questions passed" in capsys.readouterr().out
     generate_sql.assert_called_once_with(first["question"])
-    run_query.assert_called_once_with(query, parameters=None, include_provenance=False)
+    run_query.assert_called_once_with(
+        query, parameters=None, include_provenance=True, expected_snapshot=pinned_environment
+    )
 
 
-def test_eval_case_selection_sends_only_the_selected_questions(monkeypatch, capsys):
+def test_eval_case_selection_sends_only_the_selected_questions(
+    monkeypatch, capsys, pinned_environment
+):
     selected = [QUESTIONS[0], QUESTIONS[2]]
     generate_sql = Mock(return_value="SELECT 2")
     run_query = Mock(
@@ -61,6 +83,42 @@ def test_eval_case_selection_sends_only_the_selected_questions(monkeypatch, caps
     assert [call.args[0] for call in generate_sql.call_args_list] == [
         case["question"] for case in selected
     ]
+
+
+def test_eval_checks_the_pinned_snapshot_before_inference(monkeypatch, capsys):
+    monkeypatch.setenv("DATABASE_URL_READONLY", "user=clinvar_readonly")
+    monkeypatch.setattr(
+        evaluation, "describe_evaluation_database",
+        Mock(side_effect=SnapshotMismatchError("The evaluation suite checksum differs.")),
+    )
+    describe_model = Mock()
+    monkeypatch.setattr(evaluation, "describe_model", describe_model)
+
+    evaluate = run_path(str(ROOT_DIR / "eval" / "run_eval.py"))
+    assert evaluate["main"](["--case", QUESTIONS[0]["id"]]) == 1
+    assert "checksum differs" in capsys.readouterr().err
+    describe_model.assert_not_called()
+
+
+def test_eval_supports_a_separate_pinned_release_suite(
+    monkeypatch, capsys, tmp_path, pinned_environment
+):
+    suite_path = tmp_path / "release-suite.yaml"
+    suite_path.write_text(yaml.safe_dump({
+        "dataset_sha256": pinned_environment,
+        "questions": [QUESTIONS[0]],
+    }))
+    monkeypatch.setenv("DATABASE_URL_READONLY", "user=clinvar_readonly")
+    monkeypatch.delenv("DATABASE_URL_QUERY_LOG", raising=False)
+    monkeypatch.setattr(questions, "generate_sql", Mock(return_value="SELECT 2"))
+    monkeypatch.setattr(
+        questions, "run_query", Mock(return_value=runner.QueryResult(("count",), [(2,)]))
+    )
+
+    evaluate = run_path(str(ROOT_DIR / "eval" / "run_eval.py"))
+    assert evaluate["main"](["--suite", str(suite_path), "--model-digest", "1" * 64]) == 0
+    assert "1/1 dataset questions passed" in capsys.readouterr().out
+    assert evaluation.describe_evaluation_database.call_args.args[1] == pinned_environment
 
 
 def test_evaluation_fixture_matches_pinned_checksum():

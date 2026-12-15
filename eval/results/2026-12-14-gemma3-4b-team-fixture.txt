@@ -1,0 +1,52 @@
+Live 40-question fixture evaluation with strict snapshot and model checks
+Model warmed before evaluation. The evaluator bypassed the CLI templates.
+Model: gemma3:4b
+Model digest: 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7
+System prompt SHA-256: 8d08a172795b38b315b85a2e85b07449549e5cf112bb7992229d4b711504f6a3
+Ollama: 0.40.21 · PostgreSQL: 16.16 (Ubuntu 16.16-1.pgdg26.04+1)
+Python: 3.12.16 · Psycopg: 3.2.3
+Expected dataset SHA-256: b023f50ae7a88ede6c23a135bdeeae72d7b91129c916409c8f2db135441850f5
+Active ETL run: 1 · Release: sample
+PASS chromosome_7_count: [[2]]
+PASS total_variants: [[25]]
+PASS hfe_count: [[11]]
+PASS distinct_genes: [[7]]
+PASS largest_chromosome_group: [['6']]
+PASS chromosome_2_count: [[4]]
+PASS chromosome_x_count: [[0]]
+PASS distinct_chromosomes: [[7]]
+PASS distinct_variant_types: [[4]]
+PASS missing_gene_symbols: [[0]]
+PASS exact_pathogenic_count: [[10]]
+PASS exact_likely_pathogenic_count: [[2]]
+PASS exact_uncertain_count: [[6]]
+PASS hfe_exact_uncertain_count: [[5]]
+PASS chromosome_2_deletions: [[1]]
+PASS abhd12_indels: [[2]]
+PASS wdr35_or_ap5z1_count: [[6]]
+FAIL hfe_simplified_zero_count: expected [[3]], got [[0]]
+  Generated SQL: SELECT count(DISTINCT variation_id) FROM variants_grch38 WHERE gene_symbol = 'HFE' AND clinical_significance = 'Zero significance'
+PASS single_submitter_count: [[8]]
+PASS evaluated_in_2025: [[4]]
+PASS stop_greater_than_start: [[5]]
+PASS chromosome_2_start_range: [[21], [22], [23]]
+PASS brca1_variation_ids: []
+PASS variant_214885_gene: [['NUBPL']]
+PASS variant_6_allele_and_chromosome: [[15045, '11']]
+PASS chromosome_7_variation_ids: [[2], [3]]
+PASS smallest_hfe_variation_id: [[9]]
+PASS largest_hfe_start: [[26093215]]
+PASS earliest_chromosome_2_evaluation: [[20]]
+PASS longest_chromosome_20_span: [[25]]
+PASS two_most_recent_evaluations: [[24], [11]]
+PASS chromosome_7_types: [['Deletion'], ['Indel']]
+PASS top_three_chromosomes: [['6', 11], ['2', 4], ['20', 4]]
+PASS top_three_significance_labels: [['Pathogenic', 10], ['Uncertain significance', 6], ['Conflicting classifications of pathogenicity', 2]]
+PASS genes_with_at_least_four_variants: [['HFE', 11], ['ABHD12', 4], ['WDR35', 4]]
+PASS wdr35_gene_summary: [[4, 4]]
+PASS genes_with_multiple_types: [['ABHD12'], ['AP5Z1'], ['WDR35']]
+PASS deletions_by_gene: [['AP5Z1', 1], ['WDR35', 1]]
+PASS variant_24_gene_and_gene_count: [['ABHD12', 4]]
+FAIL genes_with_benign_or_uncertain_labels: expected [['HFE'], ['ZNF592']], got [['HFE']]
+  Generated SQL: SELECT DISTINCT gene_symbol FROM public.variants_grch38 WHERE clinical_significance = 'Benign' OR clinical_significance = 'Uncertain'
+38/40 fixture questions passed

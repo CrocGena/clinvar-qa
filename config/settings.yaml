@@ -1,5 +1,5 @@
 # clinvar-qa configuration
-# All values can be overridden by environment variables (see .env.example).
+# Connection strings and the snapshot directory have environment overrides.
 
 data:
   raw_dir: data/raw
@@ -65,3 +65,15 @@ qa:
 eval:
   questions_file: eval/questions.yaml
   results_dir: eval/results
+
+team:
+  question_max_chars: 1000
+  request_max_bytes: 8192
+  max_concurrent_queries: 2
+  history_retention_days: 30
+
+updates:
+  archive_dir: data/raw/snapshots
+  max_archives: 3
+  max_download_bytes: 1073741824
+  max_rejected_fraction: 0.05

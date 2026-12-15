@@ -22,12 +22,16 @@ VIEW_SCHEMA = "\n".join(
 SYSTEM_PROMPT = f"""Translate the ClinVar GRCh38 question into {{"sql": "<PostgreSQL SELECT>"}}.
 Use one flat SELECT with these exact view and column names. Avoid subqueries, CTEs,
 and set operations. For unsupported questions return {{"sql": null}}.
+Answer public-record research questions only. Return {{"sql": null}} for requests
+for diagnosis, treatment recommendations, or patient-level information.
 
 Available views:
 {VIEW_SCHEMA}
 
 Quote chromosome labels and use uppercase gene symbols. Return only requested columns,
 filters, and ordering, including tie-breaks.
+For exact clinical significance matches, copy the full requested label into the SQL
+literal, including every word. `Uncertain significance` is a complete label.
 For "how many distinct", use COUNT(DISTINCT column). For a list of unique values, use
 SELECT DISTINCT column.
 List IDs as individual rows. Use BETWEEN for inclusive ranges. When aggregating,

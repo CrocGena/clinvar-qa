@@ -10,7 +10,8 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.errors import RaiseException
 
-from clinvar_qa import load
+from clinvar_qa import load, update
+from clinvar_qa.snapshots import active_snapshot
 
 
 @pytest.fixture
@@ -177,3 +178,90 @@ def test_failed_publication_preserves_variants_and_etl_history(release_database,
     with psycopg.connect(release_database) as conn:
         assert conn.execute(variant_query).fetchall() == before_variants
         assert conn.execute(runs_query).fetchall() == before_runs
+
+
+@pytest.fixture
+def update_database(release_database):
+    with psycopg.connect(release_database, autocommit=True) as conn:
+        conn.execute(
+            "CREATE VIEW public.qa_active_etl_run AS "
+            "SELECT etl_run_id FROM public.variants LIMIT 1"
+        )
+        conn.execute((load.ROOT_DIR / "sql" / "007_snapshot_catalogue.sql").read_bytes())
+    return release_database
+
+
+def _update_manifest(digest, minimum=1):
+    return update.ReleaseManifest(
+        release_id="sample-review",
+        source_url="https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/variant_summary.txt.gz",
+        sha256=digest,
+        min_loaded_rows=minimum,
+    )
+
+
+def test_update_stages_then_publishes_and_reuses_the_archive(
+    update_database, compressed_sample, tmp_path, monkeypatch
+):
+    path, digest = compressed_sample
+    directory = tmp_path / "archive"
+    monkeypatch.setenv("CLINVAR_SNAPSHOT_DIR", str(directory))
+    download = Mock(side_effect=lambda _, destination: destination.write_bytes(path.read_bytes()))
+    monkeypatch.setattr(update, "_download", download)
+    manifest = _update_manifest(digest, 25)
+    with psycopg.connect(update_database) as conn:
+        baseline = active_snapshot(conn)
+    staged = update.run_update(manifest, database_url=update_database)
+    with psycopg.connect(update_database) as conn:
+        assert active_snapshot(conn) == baseline
+    assert staged.run_id is None and staged.counts.loaded_rows == 25
+    assert (directory / f"{digest}.tsv.gz").is_file()
+
+    published = update.run_update(manifest, database_url=update_database, publish=True)
+    repeated = update.run_update(manifest, database_url=update_database, publish=True)
+    assert published.published and not repeated.published
+    assert repeated.run_id == published.run_id
+    download.assert_called_once()
+    with psycopg.connect(update_database) as conn:
+        active = active_snapshot(conn)
+        assert active and (active.run_id, active.file_sha256) == (published.run_id, digest)
+        assert conn.execute(
+            "SELECT downloaded_at IS NOT NULL FROM etl_runs WHERE run_id = %s",
+            (published.run_id,),
+        ).fetchone() == (True,)
+
+
+@pytest.mark.parametrize("failure", ["download", "checksum", "validation", "publication"])
+def test_failed_update_leaves_active_snapshot(
+    update_database, compressed_sample, tmp_path, monkeypatch, failure
+):
+    path, digest = compressed_sample
+    directory = tmp_path / "archive"
+    monkeypatch.setenv("CLINVAR_SNAPSHOT_DIR", str(directory))
+    outcomes = {
+        "download": Mock(side_effect=OSError("download failed")),
+        "checksum": Mock(side_effect=lambda _, target: target.write_bytes(b"bad download")),
+        "validation": Mock(side_effect=lambda _, target: target.write_bytes(path.read_bytes())),
+        "publication": Mock(side_effect=lambda _, target: target.write_bytes(path.read_bytes())),
+    }
+    monkeypatch.setattr(update, "_download", outcomes[failure])
+    with psycopg.connect(update_database) as conn:
+        baseline = active_snapshot(conn)
+        if failure == "publication":
+            conn.execute("""
+                CREATE FUNCTION reject_update() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'fixture update failure';
+                END;
+                $$;
+                CREATE TRIGGER reject_update BEFORE INSERT ON variants
+                FOR EACH STATEMENT EXECUTE FUNCTION reject_update();
+            """)
+    manifest = _update_manifest(digest, 26 if failure == "validation" else 1)
+
+    with pytest.raises((OSError, ValueError, RaiseException)):
+        update.run_update(manifest, database_url=update_database, publish=True)
+
+    with psycopg.connect(update_database) as conn:
+        assert active_snapshot(conn) == baseline
+    assert bool(list(directory.glob("*.tsv.gz"))) == (failure == "publication")

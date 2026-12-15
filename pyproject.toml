@@ -31,6 +31,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+web = [
+    "fastapi==0.168.0",
+    "uvicorn==0.56.0",
+]
 dev = [
     "pytest==8.3.4",
     "pytest-cov==6.0.0",
@@ -44,6 +48,9 @@ clinvar-qa = "clinvar_qa.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+clinvar_qa = ["web_assets/*.html", "web_assets/*.css", "web_assets/*.js"]
 
 [tool.ruff]
 line-length = 100
