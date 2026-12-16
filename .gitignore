@@ -3,6 +3,15 @@
 data/raw/
 data/interim/
 .env
+.env.*
+!.env.example
 __pycache__/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 *.gz
+*.log
+/answer.json
+/clinvar-answer.json
