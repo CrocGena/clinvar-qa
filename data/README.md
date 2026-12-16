@@ -23,3 +23,21 @@ SHA-256 above.
 
 The read-only view returned all 4,398,313 published rows. The query runner
 returned 333 variants for `gene_symbol = 'HFE'` on this snapshot.
+
+## Full updater rehearsal
+
+On December 17, 2026, the update job published the retained
+`snapshot-2026-11-21` archive in a disposable PostgreSQL 16.16 database.
+The stage-only check matched the counts above and showed the 25-row sample
+as active. The manifest required at least 4,398,313 retained rows and
+allowed up to 244,642 validation rejections for the recorded SHA-256.
+
+The archive and the WSL virtual disk for publication were stored on
+Windows drive `D:`. The read-only view confirmed 4,398,313 active rows
+after publication, including 333 HFE variants.
+
+The browser showed the release ID, checksum, and executed SQL for both
+roles. The researcher saw their own query history, and the administrator
+saw both users' entries. Gemma 3 4B generated a query that returned 333
+HFE variants. The revoked researcher token received HTTP 401 on the
+questions and history endpoints.

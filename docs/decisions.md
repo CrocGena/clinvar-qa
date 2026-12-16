@@ -243,6 +243,11 @@ lock serializes updates sharing an archive directory. PostgreSQL serializes
 publication and an already active digest reuses its ETL run. The job reports a
 full archive so the operator can review retention. [NCBI release cycle](https://www.ncbi.nlm.nih.gov/clinvar/docs/release_cycle/)
 
+The default rejection budget comes from the configured GRCh38 fraction. An
+operator can record a reviewed rejection count in the manifest for a specific
+checksum. Publication requires both the rejection ceiling and the minimum
+retained row count to pass.
+
 The API shows the active dataset and recent published snapshots, with an
 archive presence flag. Archive bytes are re-verified at restore. A question
 may include an expected checksum to detect a changed active dataset.

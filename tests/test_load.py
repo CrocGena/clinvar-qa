@@ -231,6 +231,34 @@ def test_update_stages_then_publishes_and_reuses_the_archive(
         ).fetchone() == (True,)
 
 
+def test_update_enforces_a_checksum_pinned_rejection_limit(
+    update_database, tmp_path, monkeypatch
+):
+    sample = load.SAMPLE_PATH.read_text(encoding="utf-8").splitlines()
+    header = sample[0].split("\t")
+    assembly_index = header.index("Assembly")
+    rows = [line.split("\t") for line in sample[1:]]
+    invalid_row = next(row for row in rows if row[assembly_index] == "GRCh38")
+    invalid_row[header.index("Chromosome")] = "Un"
+    sample.extend(["\t".join(invalid_row)] * 2)
+    compressed = gzip.compress(("\n".join(sample) + "\n").encode())
+    digest = hashlib.sha256(compressed).hexdigest()
+    monkeypatch.setenv("CLINVAR_SNAPSHOT_DIR", str(tmp_path))
+    (tmp_path / f"{digest}.tsv.gz").write_bytes(compressed)
+    manifest = _update_manifest(digest, 25)
+
+    with psycopg.connect(update_database) as conn:
+        baseline = active_snapshot(conn)
+    with pytest.raises(ValueError, match="rejected 2 of 27 GRCh38 rows"):
+        update.run_update(manifest, database_url=update_database, publish=True)
+
+    approved = manifest.model_copy(update={"max_rejected_rows": 2})
+    staged = update.run_update(approved, database_url=update_database)
+    assert staged.counts.rejected_rows == 2 and staged.counts.loaded_rows == 25
+    with psycopg.connect(update_database) as conn:
+        assert active_snapshot(conn) == baseline
+
+
 @pytest.mark.parametrize("failure", ["download", "checksum", "validation", "publication"])
 def test_failed_update_leaves_active_snapshot(
     update_database, compressed_sample, tmp_path, monkeypatch, failure

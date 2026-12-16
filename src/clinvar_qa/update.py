@@ -29,6 +29,7 @@ class ReleaseManifest(BaseModel):
     source_url: str = Field(pattern=_RELEASE_URL)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     min_loaded_rows: int = Field(ge=1)
+    max_rejected_rows: int | None = Field(default=None, ge=0, strict=True)
 
 
 @dataclass(frozen=True)
@@ -85,9 +86,16 @@ def run_update(
             ) as (conn, digest, counts):
                 if counts.loaded_rows < manifest.min_loaded_rows:
                     raise ValueError("The validated row count is below the manifest minimum.")
-                rejected_fraction = counts.rejected_rows / counts.grch38_rows
-                if rejected_fraction > UPDATE_SETTINGS["max_rejected_fraction"]:
-                    raise ValueError("Too many GRCh38 rows failed release validation.")
+                max_rejected = manifest.max_rejected_rows
+                if max_rejected is None:
+                    max_rejected = int(
+                        counts.grch38_rows * UPDATE_SETTINGS["max_rejected_fraction"]
+                    )
+                if counts.rejected_rows > max_rejected:
+                    raise ValueError(
+                        f"Validation rejected {counts.rejected_rows:,} of {counts.grch38_rows:,} "
+                        f"GRCh38 rows. The rejection limit is {max_rejected:,}."
+                    )
                 if path != retained:
                     os.replace(path, retained)
                 if not publish:
